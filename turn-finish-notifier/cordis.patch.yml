@@ -1,0 +1,16 @@
+- insert:
+    - id: turn-finish-notifier
+      name: '@local/turn-finish-notifier'
+      config:
+        notifyOn: [completed, error, max-tokens, blocked]
+        toast: true
+        sound: true
+        flashTaskbar: true
+        flashCount: 6
+        openSession: true
+        notifyOnQuestion: true
+        notifyOnApproval: true
+        stickyAttention: true
+        includeSubagents: false
+        previewChars: 160
+        settleMs: 1500

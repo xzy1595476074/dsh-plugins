@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Turn finished notifier",
+    "description": "Alerts you on Windows when a turn finishes or the conversation waits on a choice or approval; clicking the notification opens that conversation."
+  }
+}

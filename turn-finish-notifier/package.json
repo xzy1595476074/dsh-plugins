@@ -1,0 +1,30 @@
+{
+  "name": "@local/turn-finish-notifier",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Windows alerts when a turn finishes or the conversation is waiting on you: a toast that stays, a taskbar flash, and a click that opens that Session.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "notify.ps1",
+    "open-session.ps1",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "icon.png"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

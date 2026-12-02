@@ -1,0 +1,28 @@
+{
+  "name": "@local/turn-visibility",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Hides a single turn in a conversation and shows it again later. Presentation only: the session log and the model context stay unchanged.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

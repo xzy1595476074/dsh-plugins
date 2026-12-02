@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Hide turns",
+    "description": "Adds a small eye button at the end of every turn: it hides that one turn from the conversation view, and the session header grows a counter that reveals hidden turns (dimmed) so any of them can be restored. Hiding a turn is presentation only — the session log, search and the model context still contain it, so this is not a deletion. The hidden list is stored outside the session in $DSH_HOME/turn-visibility/sessions.json, survives reloads, and is fully reversible. Turn the plugin off to stop hiding anything."
+  }
+}

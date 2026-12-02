@@ -1,0 +1,13 @@
+# 这个仓库只跟踪四个插件目录
+
+/*
+!/.gitignore
+!/README.md
+!/dsh-cursor-projects/
+!/turn-finish-notifier/
+!/provider-usage-widget/
+!/turn-visibility/
+
+**/node_modules/
+*.tgz
+*.log

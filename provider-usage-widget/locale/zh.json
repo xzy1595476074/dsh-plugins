@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "API 用量浮窗",
+    "description": "右下角可拖动的小卡片，显示当前选择 API provider 的官方用量窗口、重置时间和本机目标。周、月百分比窗口分别画成 7 份和 30 份刻度，填充比例表示已用掉的份额。OpenCode Go 显示滚动/周/月百分比；OpenRouter 显示日/周/月消费；DeepSeek 的 API Key 路由和已登录账号都显示账户余额；OpenAI 兼容网关显示其账单接口实际提供的数据。provider 没有用量接口时，卡片会直接说明不可用，不做本地估算。目标只保存在本机，不会发送给 provider。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

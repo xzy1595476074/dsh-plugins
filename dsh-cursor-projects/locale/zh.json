@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cursor 项目",
+    "description": "在 DSH 内浏览本机 Cursor 项目与会话，并以文件化 prompt/result 提交持久化 Cursor 任务。"
+  }
+}

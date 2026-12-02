@@ -1,0 +1,5 @@
+# Mount the Cursor Projects host half. It serves the project/session API and
+# spawns the local Cursor CLI for tasks; the browser half renders the panel.
+- insert:
+    - id: dsh-cursor-projects
+      name: dsh-cursor-projects

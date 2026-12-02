@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cursor projects",
+    "description": "Browse local Cursor projects and sessions, and submit durable Cursor CLI tasks with file-based prompts and results."
+  }
+}

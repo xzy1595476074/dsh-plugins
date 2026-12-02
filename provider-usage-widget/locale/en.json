@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Provider usage HUD",
+    "description": "A draggable card in the bottom-right corner shows the official usage windows of the currently selected API provider, with reset times and local goals. Weekly and monthly percentage windows are drawn as 7 and 30 segments so the fill shows how many shares of the quota are used. OpenCode Go reports rolling/weekly/monthly percentages; OpenRouter reports daily/weekly/monthly spend; DeepSeek reports account balance for both the API-key route and the signed-in account; OpenAI-compatible gateways report whatever their billing API exposes. When a provider has no usage endpoint, the card says so instead of estimating locally. Goals are saved on this machine and never sent to the provider.",
+    "detail": "docs/DETAIL.md"
+  }
+}

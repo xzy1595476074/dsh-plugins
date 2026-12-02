@@ -1,0 +1,3 @@
+- insert:
+    - id: provider-usage-widget
+      name: '@local/provider-usage-widget'
