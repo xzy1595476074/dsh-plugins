@@ -1,8 +1,10 @@
-# 这个仓库只跟踪四个插件目录
+# 这个仓库只跟踪插件目录、市场索引和脚本
 
 /*
 !/.gitignore
 !/README.md
+!/market/
+!/scripts/
 !/dsh-cursor-projects/
 !/turn-finish-notifier/
 !/provider-usage-widget/

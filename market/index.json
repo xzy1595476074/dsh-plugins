@@ -1,0 +1,164 @@
+{
+  "format": 1,
+  "title": {
+    "en": "dsh-plugins by xzy1595476074",
+    "zh": "熊先生的 DSH 插件"
+  },
+  "description": {
+    "en": "Personal DeepSeek Harness plugins, installed straight from this repository.",
+    "zh": "自用的 DeepSeek Harness 插件，直接从本仓库按提交安装。"
+  },
+  "metadata": {},
+  "plugins": [
+    {
+      "name": "dsh-cursor-projects",
+      "title": {
+        "en": "Cursor projects",
+        "zh": "Cursor 项目"
+      },
+      "description": {
+        "en": "Browse local Cursor projects and sessions, and submit durable Cursor CLI tasks from a DSH session.",
+        "zh": "在 DSH 里浏览本机 Cursor 项目和会话，并把任务提交给 Cursor CLI。"
+      },
+      "icon": "https://raw.githubusercontent.com/xzy1595476074/dsh-plugins/main/dsh-cursor-projects/icon.svg",
+      "author": "xzy1595476074",
+      "repository": {
+        "url": "https://github.com/xzy1595476074/dsh-plugins",
+        "directory": "dsh-cursor-projects"
+      },
+      "metadata": {
+        "keywords": [
+          "dsh",
+          "deepseek-harness",
+          "dsh-cursor-projects"
+        ]
+      },
+      "versions": [
+        {
+          "version": "0.2.0",
+          "publishTimestamp": 1796181812,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/xzy1595476074/dsh-plugins",
+            "commit": "24c089efa357283e4f7fb3c389591c44c625d3fb",
+            "path": "dsh-cursor-projects"
+          },
+          "engines": {}
+        }
+      ]
+    },
+    {
+      "name": "@local/turn-finish-notifier",
+      "title": {
+        "en": "Turn finished notifier",
+        "zh": "完成通知"
+      },
+      "description": {
+        "en": "Windows toast, taskbar flash, and click-to-open when a turn finishes or the conversation waits on you.",
+        "zh": "一轮结束或需要你回答时弹 Windows 通知、闪任务栏，点通知回到那个会话。"
+      },
+      "icon": "https://raw.githubusercontent.com/xzy1595476074/dsh-plugins/main/turn-finish-notifier/icon.svg",
+      "author": "xzy1595476074",
+      "repository": {
+        "url": "https://github.com/xzy1595476074/dsh-plugins",
+        "directory": "turn-finish-notifier"
+      },
+      "metadata": {
+        "keywords": [
+          "dsh",
+          "deepseek-harness",
+          "turn-finish-notifier"
+        ]
+      },
+      "versions": [
+        {
+          "version": "1.2.0",
+          "publishTimestamp": 1796181812,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/xzy1595476074/dsh-plugins",
+            "commit": "24c089efa357283e4f7fb3c389591c44c625d3fb",
+            "path": "turn-finish-notifier"
+          },
+          "engines": {}
+        }
+      ]
+    },
+    {
+      "name": "@local/provider-usage-widget",
+      "title": {
+        "en": "API usage widget",
+        "zh": "API 用量浮窗"
+      },
+      "description": {
+        "en": "A floating card showing the selected API provider usage windows, reset times, and local goals.",
+        "zh": "右下角浮窗显示所选 provider 的官方用量、重置时间和本地目标。"
+      },
+      "icon": "https://raw.githubusercontent.com/xzy1595476074/dsh-plugins/main/provider-usage-widget/icon.svg",
+      "author": "xzy1595476074",
+      "repository": {
+        "url": "https://github.com/xzy1595476074/dsh-plugins",
+        "directory": "provider-usage-widget"
+      },
+      "metadata": {
+        "keywords": [
+          "dsh",
+          "deepseek-harness",
+          "provider-usage-widget"
+        ]
+      },
+      "versions": [
+        {
+          "version": "1.1.2",
+          "publishTimestamp": 1796181812,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/xzy1595476074/dsh-plugins",
+            "commit": "24c089efa357283e4f7fb3c389591c44c625d3fb",
+            "path": "provider-usage-widget"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.3.0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "@local/turn-visibility",
+      "title": {
+        "en": "Turn visibility",
+        "zh": "隐藏单轮对话"
+      },
+      "description": {
+        "en": "Hide one turn in a conversation and show it again later. Presentation only: the log and model context are unchanged.",
+        "zh": "隐藏某一轮对话，随时恢复。只影响显示，会话日志和模型上下文不变。"
+      },
+      "icon": "https://raw.githubusercontent.com/xzy1595476074/dsh-plugins/main/turn-visibility/icon.svg",
+      "author": "xzy1595476074",
+      "repository": {
+        "url": "https://github.com/xzy1595476074/dsh-plugins",
+        "directory": "turn-visibility"
+      },
+      "metadata": {
+        "keywords": [
+          "dsh",
+          "deepseek-harness",
+          "turn-visibility"
+        ]
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "publishTimestamp": 1796181812,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/xzy1595476074/dsh-plugins",
+            "commit": "24c089efa357283e4f7fb3c389591c44c625d3fb",
+            "path": "turn-visibility"
+          },
+          "engines": {}
+        }
+      ]
+    }
+  ]
+}

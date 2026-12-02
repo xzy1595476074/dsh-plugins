@@ -70,7 +70,17 @@ window.__ModuleLoader__.load({
       shareValue: '{filled} / {count} parts',
       todayDay: 'Day {day}/{days}',
       quotaPosition: 'today’s quota ends at {percent}%',
-      todayHint: 'The dashed line marks the end of today’s quota share in the period, not the actual elapsed time.',      segmentHint: 'The {count}-part split is proportional: the filled shares are the official percentage × {count}.',
+      todayHint: 'The dashed line marks the end of today’s quota share in the period, not the actual elapsed time.',
+      segmentHint: 'The {count}-part split is proportional: the filled shares are the official percentage × {count}.',
+      dailyTitle: 'Daily usage · last 30 days',
+      dailyTotal: 'total {total}',
+      dailyUtc: 'UTC day',
+      dailyNote: 'Official export buckets workspace usage by UTC day (08:00 Beijing); today may be partial.',
+      dailyUnavailable: 'Daily usage unavailable',
+      dailyLess: 'less',
+      dailyMore: 'more',
+      dailyTooltip: '{date} · {cost} · {requests} requests · {tokens} tokens',
+      dailyToday: 'today (partial)',
     }
 
     const ZH = {
@@ -125,6 +135,15 @@ window.__ModuleLoader__.load({
       quotaPosition: '今日额度位置 {percent}%',
       todayHint: '虚线标在今天这份额度的末尾，不是实际时间进度。',
       segmentHint: '{count} 份等分：填充份数 = 官方百分比 × {count}，不是天数。',
+      dailyTitle: '每日用量 · 最近 30 天',
+      dailyTotal: '合计 {total}',
+      dailyUtc: 'UTC 日',
+      dailyNote: '官方导出按 UTC 日（北京时间 08:00 切日）汇总工作区用量；今日可能不完整。',
+      dailyUnavailable: '每日用量暂时不可用',
+      dailyLess: '少',
+      dailyMore: '多',
+      dailyTooltip: '{date} · {cost} · {requests} 次请求 · {tokens} tokens',
+      dailyToday: '今日（不完整）',
     }
 
     const CSS = `
@@ -167,6 +186,19 @@ window.__ModuleLoader__.load({
 .pu-today{position:absolute;top:-5px;bottom:-5px;width:0;border-left:2px dashed var(--dsw-alias-label-secondary);opacity:.8;z-index:3;transform:translateX(-1px)}
 .pu-today-dot{position:absolute;top:-4px;left:-4px;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-label-secondary);border:1px solid var(--dsw-alias-bg-overlay)}
 .pu-timeline{display:flex;justify-content:space-between;gap:8px;margin-top:4px;font-size:10.5px;color:var(--dsw-alias-label-secondary)}
+.pu-daily{margin-top:12px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l1)}
+.pu-daily-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:11px;color:var(--dsw-alias-label-secondary);margin-bottom:6px}
+.pu-daily-tz{font-size:9.5px;border:1px solid var(--dsw-alias-border-l1);border-radius:4px;padding:0 4px}
+.pu-heat{display:flex;gap:1px;height:12px}
+.pu-heat-cell{flex:1;min-width:0;border-radius:2px;background:var(--dsw-alias-bg-layer-2)}
+.pu-heat-cell.pu-heat-1,.pu-legend-swatch.pu-heat-1{background:var(--dsw-alias-state-success-primary);opacity:.45}
+.pu-heat-cell.pu-heat-2,.pu-legend-swatch.pu-heat-2{background:var(--dsw-alias-state-warn-primary);opacity:.45}
+.pu-heat-cell.pu-heat-3,.pu-legend-swatch.pu-heat-3{background:var(--dsw-alias-state-warn-primary);opacity:.8}
+.pu-heat-cell.pu-heat-4,.pu-legend-swatch.pu-heat-4{background:var(--dsw-alias-state-error-primary);opacity:.9}
+.pu-heat-cell.pu-heat-today{outline:1px solid var(--dsw-alias-label-primary);outline-offset:1px}
+.pu-daily-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:10px;color:var(--dsw-alias-label-secondary)}
+.pu-legend{display:flex;align-items:center;gap:3px}
+.pu-legend-swatch{display:inline-block;width:7px;height:7px;border-radius:2px}
 .pu-share{font-size:10px;font-weight:400;color:var(--dsw-alias-label-secondary);margin-left:6px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pu-goal{position:absolute;top:-2px;bottom:-2px;width:2px;border-radius:1px;background:var(--dsw-alias-label-primary);opacity:.55;z-index:2}
 .pu-meta{display:flex;justify-content:space-between;gap:8px;margin-top:4px;font-size:10.5px;color:var(--dsw-alias-label-secondary)}
@@ -525,6 +557,61 @@ window.__ModuleLoader__.load({
                 : t('noGoal'))
             : t('goal', { value: goalText })),
           h('span', null, resetText)))
+    }
+
+    function DailyHeatmap ({ daily, t, zh }) {
+      if (daily === null || typeof daily !== 'object') return null
+      if (daily.error !== undefined) {
+        return h('div', { className: 'pu-daily' },
+          h('div', { className: 'pu-daily-head' },
+            h('span', null, t('dailyTitle')),
+            h('span', { className: 'pu-daily-tz' }, t('dailyUtc'))),
+          h('div', { className: 'pu-note' },
+            `${t('dailyUnavailable')}：${pickText(daily.message, zh) || daily.error}`))
+      }
+      const days = Array.isArray(daily.days) ? daily.days : []
+      if (days.length === 0) return null
+      const q = daily.quantiles !== null && typeof daily.quantiles === 'object' ? daily.quantiles : {}
+      const q50 = Number(q.p50) || 0
+      const q75 = Number(q.p75) || 0
+      const q90 = Number(q.p90) || 0
+      const levelOf = (cost) => {
+        if (!(cost > 0)) return 0
+        if (q50 > 0 && cost <= q50) return 1
+        if (q75 > 0 && cost <= q75) return 2
+        if (q90 > 0 && cost <= q90) return 3
+        return 4
+      }
+      const localeTag = zh ? 'zh-CN' : 'en-US'
+      const today = days[days.length - 1]?.date
+      const note = pickText(daily.note, zh) || t('dailyNote')
+      return h('div', { className: 'pu-daily' },
+        h('div', { className: 'pu-daily-head' },
+          h('span', null, t('dailyTitle')),
+          h('span', { className: 'pu-daily-tz' }, t('dailyUtc'))),
+        h('div', { className: 'pu-heat' }, days.map((day) => {
+          const cost = Number(day.costUsd) || 0
+          const requests = Number(day.requests) || 0
+          const tokens = Number(day.tokens) || 0
+          const title = t('dailyTooltip', {
+            date: day.date,
+            cost: formatMoney(cost),
+            requests: requests.toLocaleString(localeTag),
+            tokens: tokens.toLocaleString(localeTag),
+          }) + (day.date === today ? ` · ${t('dailyToday')}` : '')
+          return h('span', {
+            key: day.date,
+            className: `pu-heat-cell pu-heat-${levelOf(cost)}${day.date === today ? ' pu-heat-today' : ''}`,
+            title,
+          })
+        })),
+        h('div', { className: 'pu-daily-foot' },
+          h('span', { className: 'pu-legend' },
+            t('dailyLess'),
+            [1, 2, 3, 4].map(level => h('span', { key: level, className: `pu-legend-swatch pu-heat-${level}` })),
+            t('dailyMore')),
+          h('span', null, t('dailyTotal', { total: formatMoney(Number(daily.totalCostUsd) || 0) }))),
+        h('div', { className: 'pu-note' }, note))
     }
 
     function Card ({ ctx }) {
@@ -893,6 +980,10 @@ window.__ModuleLoader__.load({
 
             snapshot !== null && snapshot.status === 'ok'
               ? (snapshot.windows || []).map((item) => h(WindowRow, { key: item.id, window: item, t, zh, onGoal: openSettings }))
+              : null,
+
+            snapshot?.daily !== undefined && snapshot.daily !== null
+              ? h(DailyHeatmap, { daily: snapshot.daily, t, zh })
               : null,
 
             snapshot !== null && snapshot.status === 'ok' && (snapshot.windows || []).length === 0

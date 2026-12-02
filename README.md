@@ -1,6 +1,6 @@
 # dsh-plugins
 
-四个给 DeepSeek Harness（DSH）用的插件。装在别的机器上时从 GitHub 拉取，更新靠 `git pull`，不用来回打压缩包。
+四个给 DeepSeek Harness（DSH）用的插件，外加一个 DSH 插件市场索引。装好索引以后，在 DSH 的「插件 → 发现」里就能看到、安装、更新，不用打压缩包，也不用克隆仓库。
 
 ## 目录
 
@@ -8,68 +8,68 @@
 |---|---|---|---|---|
 | `dsh-cursor-projects` | `dsh-cursor-projects` | 0.2.0 | 浏览本地 Cursor 项目和会话，提交 Cursor CLI 任务 | Windows（调用 PowerShell 与 `Cursor.exe`） |
 | `turn-finish-notifier` | `@local/turn-finish-notifier` | 1.2.0 | 一轮结束或等你回答时弹通知、闪任务栏、点通知跳回会话 | Windows 桌面版 |
-| `provider-usage-widget` | `@local/provider-usage-widget` | 1.1.1 | 右下角浮窗显示各 provider 的官方用量 | 通用（Web 界面） |
+| `provider-usage-widget` | `@local/provider-usage-widget` | 1.1.2 | 右下角浮窗显示各 provider 的官方用量 | 通用（Web 界面） |
 | `turn-visibility` | `@local/turn-visibility` | 1.0.0 | 隐藏/恢复单轮对话，只影响显示 | 通用（Web 界面） |
 
 `session-delete`（右键删除会话）不放在这个仓库里。
 
-## 安装（推荐：克隆 + 目录安装）
+## 通过插件索引安装（推荐）
 
-前提：DSH 0.2.x，机器上装了 `git`。
+索引地址：
 
-一次装好，以后更新只要 `git pull`。
+```
+https://raw.githubusercontent.com/xzy1595476074/dsh-plugins/main/market/index.json
+```
+
+步骤：
+
+1. 侧边栏 **插件** → **发现** → 右上角添加索引源 → 粘贴上面的地址 → 添加。
+2. 「发现」里会出现这 4 个插件，点安装即可。安装走的是 `git+https` 按提交拉取，不需要克隆。
+3. 以后仓库发了新版本，同一张卡片上会出现「更新」按钮，点一下就换成新提交。
+
+索引文件是 `market/index.json`，格式是 DSH 的插件市场格式 1：每个插件列出包名、展示信息、以及每个版本从哪个 Git 提交的哪个子目录安装。
+
+### 发版流程
+
+索引里的提交必须「已经包含插件代码」，所以顺序不能反：
+
+1. 改代码，改那个插件 `package.json` 的 `version`（必须比已发布的大，否则「发现」里不会出现更新）；
+2. `git commit` + `git push`；
+3. 跑 `node scripts/market-index.mjs` 重新生成 `market/index.json`，它会把四个插件的当前版本和当前 HEAD 提交写进去；
+4. `git commit market/index.json` + `git push`。
+
+两份提交分开是刻意的：索引要指向一个真实存在的、含代码的提交。
+
+## 另一种：克隆 + 目录安装
+
+不想用索引、或者要边改边试时：
 
 ```sh
 git clone https://github.com/xzy1595476074/dsh-plugins D:\dsh-plugins\dsh-plugins
 ```
 
-然后打开侧边栏 **Plugins** → 添加插件，逐个填**目录的绝对路径**：
+在 **插件** → 添加插件 里填目录绝对路径（四个插件各填一次），例如 `D:\dsh-plugins\dsh-plugins\turn-visibility`。以后更新用 `git pull` 然后重启。
 
-```
-D:\dsh-plugins\dsh-plugins\dsh-cursor-projects
-D:\dsh-plugins\dsh-plugins\turn-finish-notifier
-D:\dsh-plugins\dsh-plugins\provider-usage-widget
-D:\dsh-plugins\dsh-plugins\turn-visibility
-```
+这种方式是 `link:` 安装：profile 里是指向该目录的链接，所以目录不能删、不能挪。
 
-装完重启应用（或刷新页面），在 Plugins 里确认状态为启用。
+## 直接从 Git 地址安装
 
-这种方式是 `link:` 安装：profile 里是指向该目录的链接，所以**目录不能删、不能挪**。
-
-## 更新
-
-在那个克隆目录里：
-
-```sh
-git pull
-```
-
-然后重启 DSH（或刷新页面），新代码就生效了。目录安装不需要卸载重装。
-
-改过的插件如果改了 `package.json` 的 `version`，Plugins 页面显示的版本号会跟着变；功能不依赖版本号是否变化。
-
-## 另一种：直接从 Git 安装（不留仓库副本）
-
-不想在机器上留克隆目录时，可以让 pnpm 直接按提交安装。Plugins 页面填：
+不想加索引也不想克隆时，可以手工填带提交哈希的地址：
 
 ```
 github:xzy1595476074/dsh-plugins#<40 位提交哈希>&path:/turn-visibility
 ```
 
-四个插件分别把 `path:` 换成 `/dsh-cursor-projects`、`/turn-finish-notifier`、`/provider-usage-widget`、`/turn-visibility`。
+`path:` 换成四个插件各自的目录。取哈希：`git ls-remote https://github.com/xzy1595476074/dsh-plugins HEAD`。
 
-取哈希：仓库 commit 页面复制完整 40 位，或 `git ls-remote https://github.com/xzy1595476074/dsh-plugins HEAD`。
-
-**必须带哈希。** 不带哈希（写成 `#path:/...`）也能装上，但依赖不会钉到具体提交。
-
-这条路的更新方式：**卸载该插件，再用新哈希重新装**。DSH 的 Plugins 页面只有官方可选插件才有「更新」按钮，第三方插件没有——页面上的提示写的是「按需安装的官方插件会在版本与 DSH 不同时提供“更新”。其他插件请先卸载再安装新版。」
+注意：这条路没有「更新」按钮（DSH 的插件管理页只给官方插件一键更新），更新要卸载后重新装。带索引安装才有更新按钮。
 
 ## 开发
 
-开发机上这四个目录用绝对路径安装（`link:`），改文件刷新即生效，不用 commit 也不用重新装。要发版时：改代码 → 改 `version` → `git commit` → `git push`，其它机器 `git pull` 即可。
+开发机上这四个目录用绝对路径安装（`link:`），改文件刷新即生效。要发版时按上面「发版流程」走。
 
-注意：`provider-usage-widget/INSTALL.md` 里写的是 `dsh plugin --profile desktop ...`，这条命令在桌面版上跑不通（桌面 profile 由 Electron 应用独占管理，命令行会报 `profile "desktop" is managed exclusively by the Electron application`）。桌面版请走 Plugins 页面；非桌面 profile 才用那个命令。
+注意：`provider-usage-widget/INSTALL.md` 里写的是 `dsh plugin --profile desktop ...`，这条命令在桌面版上跑不通（桌面 profile 由 Electron 应用独占管理，命令行会报 `profile "desktop" is managed exclusively by the Electron application`）。桌面版请走插件页面；非桌面 profile 才用那个命令。
 
 ## 安全
 
-这是公开仓库，只跟踪上面四个插件目录（`.gitignore` 用白名单控制）。不要提交 API Key、`~/.dsh/.credentials.yaml`、会话记录或本机私有路径。
+这是公开仓库，只跟踪四个插件目录、`market/`、`scripts/`（`.gitignore` 用白名单控制）。不要提交 API Key、`~/.dsh/.credentials.yaml`、会话记录或本机私有路径。
