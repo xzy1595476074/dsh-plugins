@@ -72,15 +72,9 @@ window.__ModuleLoader__.load({
       quotaPosition: 'today’s quota ends at {percent}%',
       todayHint: 'The dashed line marks the end of today’s quota share in the period, not the actual elapsed time.',
       segmentHint: 'The {count}-part split is proportional: the filled shares are the official percentage × {count}.',
-      dailyTitle: 'Daily usage · last 30 days',
-      dailyTotal: 'total {total}',
-      dailyUtc: 'UTC day',
-      dailyNote: 'Official export buckets workspace usage by UTC day (08:00 Beijing); today may be partial.',
-      dailyUnavailable: 'Daily usage unavailable',
-      dailyLess: 'less',
-      dailyMore: 'more',
-      dailyTooltip: '{date} · {cost} · {requests} requests · {tokens} tokens',
-      dailyToday: 'today (partial)',
+      todayAdded: 'today +{percent}%',
+      todaySince: 'since {time}',
+      todayTip: 'Today’s addition is counted from {time}: +{percent} points. Green is today; the rest is earlier usage.',
     }
 
     const ZH = {
@@ -135,15 +129,9 @@ window.__ModuleLoader__.load({
       quotaPosition: '今日额度位置 {percent}%',
       todayHint: '虚线标在今天这份额度的末尾，不是实际时间进度。',
       segmentHint: '{count} 份等分：填充份数 = 官方百分比 × {count}，不是天数。',
-      dailyTitle: '每日用量 · 最近 30 天',
-      dailyTotal: '合计 {total}',
-      dailyUtc: 'UTC 日',
-      dailyNote: '官方导出按 UTC 日（北京时间 08:00 切日）汇总工作区用量；今日可能不完整。',
-      dailyUnavailable: '每日用量暂时不可用',
-      dailyLess: '少',
-      dailyMore: '多',
-      dailyTooltip: '{date} · {cost} · {requests} 次请求 · {tokens} tokens',
-      dailyToday: '今日（不完整）',
+      todayAdded: '今天 +{percent}%',
+      todaySince: '{time} 起',
+      todayTip: '今天从 {time} 开始统计，新增 {percent} 个百分点；绿色是今天新增，深色是之前累计。',
     }
 
     const CSS = `
@@ -169,7 +157,10 @@ window.__ModuleLoader__.load({
 .pu-window:first-of-type{margin-top:0}
 .pu-window-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:5px}
 .pu-window-label{font-size:11.5px;color:var(--dsw-alias-label-secondary)}
-.pu-window-value{font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.pu-window-value{display:flex;flex-direction:column;align-items:flex-end;gap:1px;font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.pu-window-main{display:inline-flex;align-items:baseline}
+.pu-today-badge{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;font-weight:600;color:var(--dsw-alias-state-success-primary);line-height:1.2;white-space:nowrap}
+.pu-today-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
 .pu-window-limit{font-size:11px;color:var(--dsw-alias-label-secondary);font-weight:400;margin-left:2px}
 .pu-bar{position:relative;height:6px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);overflow:hidden}
 .pu-fill{position:absolute;inset:0 auto 0 0;border-radius:999px;background:var(--dsw-alias-brand-primary);transition:width .35s ease}
@@ -183,22 +174,10 @@ window.__ModuleLoader__.load({
 .pu-seg-fill{display:block;height:100%;background:var(--dsw-alias-brand-primary);transition:width .35s ease}
 .pu-seg-fill.pu-warn{background:var(--dsw-alias-state-warn-primary)}
 .pu-seg-fill.pu-error{background:var(--dsw-alias-state-error-primary)}
+.pu-seg-added{position:absolute;top:0;bottom:0;background:var(--dsw-alias-state-success-primary);z-index:0}
 .pu-today{position:absolute;top:-5px;bottom:-5px;width:0;border-left:2px dashed var(--dsw-alias-label-secondary);opacity:.8;z-index:3;transform:translateX(-1px)}
 .pu-today-dot{position:absolute;top:-4px;left:-4px;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-label-secondary);border:1px solid var(--dsw-alias-bg-overlay)}
 .pu-timeline{display:flex;justify-content:space-between;gap:8px;margin-top:4px;font-size:10.5px;color:var(--dsw-alias-label-secondary)}
-.pu-daily{margin-top:12px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l1)}
-.pu-daily-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:11px;color:var(--dsw-alias-label-secondary);margin-bottom:6px}
-.pu-daily-tz{font-size:9.5px;border:1px solid var(--dsw-alias-border-l1);border-radius:4px;padding:0 4px}
-.pu-heat{display:flex;gap:1px;height:12px}
-.pu-heat-cell{flex:1;min-width:0;border-radius:2px;background:var(--dsw-alias-bg-layer-2)}
-.pu-heat-cell.pu-heat-1,.pu-legend-swatch.pu-heat-1{background:var(--dsw-alias-state-success-primary);opacity:.45}
-.pu-heat-cell.pu-heat-2,.pu-legend-swatch.pu-heat-2{background:var(--dsw-alias-state-warn-primary);opacity:.45}
-.pu-heat-cell.pu-heat-3,.pu-legend-swatch.pu-heat-3{background:var(--dsw-alias-state-warn-primary);opacity:.8}
-.pu-heat-cell.pu-heat-4,.pu-legend-swatch.pu-heat-4{background:var(--dsw-alias-state-error-primary);opacity:.9}
-.pu-heat-cell.pu-heat-today{outline:1px solid var(--dsw-alias-label-primary);outline-offset:1px}
-.pu-daily-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:10px;color:var(--dsw-alias-label-secondary)}
-.pu-legend{display:flex;align-items:center;gap:3px}
-.pu-legend-swatch{display:inline-block;width:7px;height:7px;border-radius:2px}
 .pu-share{font-size:10px;font-weight:400;color:var(--dsw-alias-label-secondary);margin-left:6px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pu-goal{position:absolute;top:-2px;bottom:-2px;width:2px;border-radius:1px;background:var(--dsw-alias-label-primary);opacity:.55;z-index:2}
 .pu-meta{display:flex;justify-content:space-between;gap:8px;margin-top:4px;font-size:10.5px;color:var(--dsw-alias-label-secondary)}
@@ -457,16 +436,34 @@ window.__ModuleLoader__.load({
       h('path', { d: 'M3 8h10' }))
     }
 
-    function SegmentBar ({ count, percent, level, marker, todayPercent, todayHint, hint }) {
-      const scaled = (percent / 100) * count
+    function SegmentBar ({ count, percent, level, marker, todayPercent, todayHint, hint, addedPercent }) {
+      const total = Math.max(0, Math.min(100, Number(percent) || 0))
+      const added = Math.max(0, Math.min(total, Number(addedPercent) || 0))
+      const before = Math.max(0, total - added)
+      const cell = 100 / count
       return h('div', { className: 'pu-segments', 'aria-hidden': true, title: hint },
         Array.from({ length: count }, (_, index) => {
-          const fill = Math.max(0, Math.min(1, scaled - index)) * 100
+          const cellStart = index * cell
+          const cellEnd = cellStart + cell
+          const normalEnd = Math.min(cellEnd, Math.max(cellStart, before))
+          const normalWidth = Math.max(0, ((normalEnd - cellStart) / cell) * 100)
+          const addedStart = Math.max(cellStart, before)
+          const addedEnd = Math.min(cellEnd, total)
+          const addedLeft = Math.max(0, ((addedStart - cellStart) / cell) * 100)
+          const addedWidth = Math.max(0, ((addedEnd - addedStart) / cell) * 100)
           return h('span', { className: 'pu-seg', key: index },
-            h('span', {
-              className: `pu-seg-fill${level === 'warn' ? ' pu-warn' : level === 'error' ? ' pu-error' : ''}`,
-              style: { width: `${fill}%` },
-            }))
+            normalWidth > 0
+              ? h('span', {
+                  className: `pu-seg-fill${level === 'warn' ? ' pu-warn' : level === 'error' ? ' pu-error' : ''}`,
+                  style: { width: `${normalWidth}%` },
+                })
+              : null,
+            addedWidth > 0
+              ? h('span', {
+                  className: 'pu-seg-added',
+                  style: { left: `${addedLeft}%`, width: `${addedWidth}%` },
+                })
+              : null)
         }),
         marker === null ? null : h('div', { className: 'pu-goal', style: { left: `${marker}%` } }),
         todayPercent === null || todayPercent === undefined
@@ -507,6 +504,38 @@ window.__ModuleLoader__.load({
           }))
         : null
 
+      const todayInfo = item.today !== null && typeof item.today === 'object'
+        && Number.isFinite(Number(item.today.percent))
+        ? {
+            percent: Math.max(0, Math.min(percent, Number(item.today.percent))),
+            baselineAt: typeof item.today.baselineAt === 'string' ? item.today.baselineAt : '',
+          }
+        : null
+      const todayAddedPercent = todayInfo === null ? 0 : todayInfo.percent
+      const todayText = Number.isInteger(todayAddedPercent)
+        ? String(todayAddedPercent)
+        : todayAddedPercent.toFixed(1)
+      const baselineDate = todayInfo !== null && todayInfo.baselineAt.length > 0
+        ? new Date(todayInfo.baselineAt)
+        : null
+      const baselineTime = baselineDate !== null && !Number.isNaN(baselineDate.getTime())
+        ? baselineDate.toLocaleTimeString(zh ? 'zh-CN' : 'en-US', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+            timeZone: 'Asia/Shanghai',
+          })
+        : ''
+      const todayBadge = todayInfo === null
+        ? null
+        : h('span', {
+            className: 'pu-today-badge',
+            title: t('todayTip', { time: baselineTime || '—', percent: todayText }),
+          },
+          h('span', { className: 'pu-today-dot' }),
+          t('todayAdded', { percent: todayText }),
+          baselineTime.length > 0 ? ` · ${t('todaySince', { time: baselineTime })}` : '')
+
       const scale = !hasScale
         ? null
         : useSegments
@@ -518,6 +547,7 @@ window.__ModuleLoader__.load({
               todayPercent: dayPosition === null ? null : dayPosition.percent,
               todayHint: t('todayHint'),
               hint: t('segmentHint', { count: segmentCount }),
+              addedPercent: todayAddedPercent,
             })
           : h('div', { className: 'pu-bar' },
             h('div', {
@@ -530,9 +560,11 @@ window.__ModuleLoader__.load({
         h('div', { className: 'pu-window-head' },
           h('span', { className: 'pu-window-label' }, `${label}${shares}`),
           h('span', { className: 'pu-window-value' },
-            value,
-            showLimit ? h('span', { className: 'pu-window-limit' }, ` / ${formatMoney(limit)}`) : null,
-            shareValue)),
+            h('span', { className: 'pu-window-main' },
+              value,
+              showLimit ? h('span', { className: 'pu-window-limit' }, ` / ${formatMoney(limit)}`) : null,
+              shareValue),
+            todayBadge)),
         scale,
         dayPosition === null
           ? null
@@ -557,61 +589,6 @@ window.__ModuleLoader__.load({
                 : t('noGoal'))
             : t('goal', { value: goalText })),
           h('span', null, resetText)))
-    }
-
-    function DailyHeatmap ({ daily, t, zh }) {
-      if (daily === null || typeof daily !== 'object') return null
-      if (daily.error !== undefined) {
-        return h('div', { className: 'pu-daily' },
-          h('div', { className: 'pu-daily-head' },
-            h('span', null, t('dailyTitle')),
-            h('span', { className: 'pu-daily-tz' }, t('dailyUtc'))),
-          h('div', { className: 'pu-note' },
-            `${t('dailyUnavailable')}：${pickText(daily.message, zh) || daily.error}`))
-      }
-      const days = Array.isArray(daily.days) ? daily.days : []
-      if (days.length === 0) return null
-      const q = daily.quantiles !== null && typeof daily.quantiles === 'object' ? daily.quantiles : {}
-      const q50 = Number(q.p50) || 0
-      const q75 = Number(q.p75) || 0
-      const q90 = Number(q.p90) || 0
-      const levelOf = (cost) => {
-        if (!(cost > 0)) return 0
-        if (q50 > 0 && cost <= q50) return 1
-        if (q75 > 0 && cost <= q75) return 2
-        if (q90 > 0 && cost <= q90) return 3
-        return 4
-      }
-      const localeTag = zh ? 'zh-CN' : 'en-US'
-      const today = days[days.length - 1]?.date
-      const note = pickText(daily.note, zh) || t('dailyNote')
-      return h('div', { className: 'pu-daily' },
-        h('div', { className: 'pu-daily-head' },
-          h('span', null, t('dailyTitle')),
-          h('span', { className: 'pu-daily-tz' }, t('dailyUtc'))),
-        h('div', { className: 'pu-heat' }, days.map((day) => {
-          const cost = Number(day.costUsd) || 0
-          const requests = Number(day.requests) || 0
-          const tokens = Number(day.tokens) || 0
-          const title = t('dailyTooltip', {
-            date: day.date,
-            cost: formatMoney(cost),
-            requests: requests.toLocaleString(localeTag),
-            tokens: tokens.toLocaleString(localeTag),
-          }) + (day.date === today ? ` · ${t('dailyToday')}` : '')
-          return h('span', {
-            key: day.date,
-            className: `pu-heat-cell pu-heat-${levelOf(cost)}${day.date === today ? ' pu-heat-today' : ''}`,
-            title,
-          })
-        })),
-        h('div', { className: 'pu-daily-foot' },
-          h('span', { className: 'pu-legend' },
-            t('dailyLess'),
-            [1, 2, 3, 4].map(level => h('span', { key: level, className: `pu-legend-swatch pu-heat-${level}` })),
-            t('dailyMore')),
-          h('span', null, t('dailyTotal', { total: formatMoney(Number(daily.totalCostUsd) || 0) }))),
-        h('div', { className: 'pu-note' }, note))
     }
 
     function Card ({ ctx }) {
@@ -980,10 +957,6 @@ window.__ModuleLoader__.load({
 
             snapshot !== null && snapshot.status === 'ok'
               ? (snapshot.windows || []).map((item) => h(WindowRow, { key: item.id, window: item, t, zh, onGoal: openSettings }))
-              : null,
-
-            snapshot?.daily !== undefined && snapshot.daily !== null
-              ? h(DailyHeatmap, { daily: snapshot.daily, t, zh })
               : null,
 
             snapshot !== null && snapshot.status === 'ok' && (snapshot.windows || []).length === 0

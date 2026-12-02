@@ -33,11 +33,6 @@ const KNOWN_LABELS = {
 }
 
 const OPENCODE_USAGE_URL = 'https://opencode.ai/zen/go/v1/usage'
-const OPENCODE_DAILY_URL = 'https://opencode.ai/console/api/v2/usage/export?range=30d'
-const DAILY_CACHE_MS = 10 * 60 * 1000
-const DAILY_FAILURE_CACHE_MS = 60 * 1000
-const DAILY_TIMEOUT_MS = 20_000
-const DAILY_MAX_CHARS = 8 * 1024 * 1024
 const OPENROUTER_KEY_URL = 'https://openrouter.ai/api/v1/key'
 const OPENROUTER_CREDITS_URL = 'https://openrouter.ai/api/v1/credits'
 const DEEPSEEK_BALANCE_URL = 'https://api.deepseek.com/user/balance'
@@ -49,6 +44,14 @@ function dataDirectory () {
 
 function goalsFile () {
   return join(dataDirectory(), 'goals.json')
+}
+
+function baselinesFile () {
+  return join(dataDirectory(), 'baselines.json')
+}
+
+function beijingDayKey (timestamp = Date.now()) {
+  return new Date(timestamp + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
 }
 
 function jsonResponse (value, status = 200) {
@@ -324,179 +327,7 @@ function usdWindow (id, label, used, limit, resetsAt) {
   }
 }
 
-function splitCsvLine (line) {
-  const fields = []
-  let field = ''
-  let quoted = false
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i]
-    if (quoted) {
-      if (ch === '"') {
-        if (line[i + 1] === '"') {
-          field += '"'
-          i += 1
-        } else {
-          quoted = false
-        }
-      } else {
-        field += ch
-      }
-    } else if (ch === '"') {
-      quoted = true
-    } else if (ch === ',') {
-      fields.push(field)
-      field = ''
-    } else {
-      field += ch
-    }
-  }
-  fields.push(field)
-  return fields
-}
-
-function parseDailyCsv (csv) {
-  const lines = csv.split(/\r?\n/).filter(line => line.trim().length > 0)
-  if (lines.length < 2) {
-    return {
-      error: 'empty',
-      message: text('官方每日用量导出为空。', 'The official daily usage export is empty.'),
-    }
-  }
-  const header = splitCsvLine(lines[0]).map(name => name.trim())
-  const index = Object.fromEntries(header.map((name, position) => [name, position]))
-  for (const required of ['day', 'provider', 'cost_usd', 'requests']) {
-    if (index[required] === undefined) {
-      return {
-        error: 'bad-csv',
-        message: text(
-          `官方 CSV 缺少 ${required} 列。`,
-          `The official CSV is missing the ${required} column.`,
-        ),
-      }
-    }
-  }
-
-  const byDay = new Map()
-  for (const line of lines.slice(1)) {
-    const cols = splitCsvLine(line)
-    if (String(cols[index.provider] ?? '').trim().toLowerCase() !== 'opencode-go') continue
-    const day = String(cols[index.day] ?? '').trim()
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue
-    const cost = Number(cols[index.cost_usd])
-    if (!Number.isFinite(cost)) continue
-    const row = byDay.get(day) ?? { cost: 0, requests: 0, tokens: 0 }
-    row.cost += cost
-    const requests = Number(cols[index.requests])
-    if (Number.isFinite(requests)) row.requests += requests
-    for (const column of ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_5m_tokens', 'cache_write_1h_tokens']) {
-      const position = index[column]
-      if (position === undefined) continue
-      const tokens = Number(cols[position])
-      if (Number.isFinite(tokens)) row.tokens += tokens
-    }
-    byDay.set(day, row)
-  }
-
-  const now = new Date()
-  const endUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-  const days = []
-  for (let offset = 29; offset >= 0; offset -= 1) {
-    const date = new Date(endUtc - offset * 86_400_000).toISOString().slice(0, 10)
-    const row = byDay.get(date) ?? { cost: 0, requests: 0, tokens: 0 }
-    days.push({
-      date,
-      costUsd: Math.round(row.cost * 1_000_000) / 1_000_000,
-      requests: Math.round(row.requests),
-      tokens: Math.round(row.tokens),
-    })
-  }
-
-  const costs = days.map(day => day.costUsd).filter(cost => cost > 0).sort((left, right) => left - right)
-  const quantile = (p) => costs.length === 0
-    ? 0
-    : costs[Math.min(costs.length - 1, Math.max(0, Math.ceil(costs.length * p) - 1))]
-
-  return {
-    rangeDays: 30,
-    timezone: 'UTC',
-    days,
-    quantiles: { p50: quantile(0.5), p75: quantile(0.75), p90: quantile(0.9) },
-    totalCostUsd: Math.round(days.reduce((sum, day) => sum + day.costUsd, 0) * 1_000_000) / 1_000_000,
-    maxCostUsd: costs.length === 0 ? 0 : costs[costs.length - 1],
-    fetchedAt: new Date().toISOString(),
-    source: OPENCODE_DAILY_URL,
-    note: text(
-      '官方导出按 UTC 日（北京时间 08:00 切日）汇总工作区用量；今日可能不完整。',
-      'Official export buckets workspace usage by UTC day (08:00 Beijing); today may be partial.',
-    ),
-  }
-}
-
-async function loadDailyGoUsage (key) {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), DAILY_TIMEOUT_MS)
-  try {
-    const response = await fetch(OPENCODE_DAILY_URL, {
-      headers: { authorization: `Bearer ${key}`, accept: 'text/csv' },
-      signal: controller.signal,
-    })
-    if (!response.ok) {
-      return {
-        error: response.status === 403 ? 'forbidden' : 'http',
-        status: response.status,
-        message: response.status === 403
-          ? text(
-              '该 Key 没有 Usage: Read 权限，无法读取每日用量。',
-              'This key lacks Usage: Read, so daily usage cannot be read.',
-            )
-          : text(
-              `官方每日用量接口返回 HTTP ${response.status}。`,
-              `The official daily usage endpoint returned HTTP ${response.status}.`,
-            ),
-      }
-    }
-    const csv = await response.text()
-    if (csv.length > DAILY_MAX_CHARS) {
-      return {
-        error: 'too-large',
-        message: text('官方每日用量导出过大。', 'The official daily usage export is too large.'),
-      }
-    }
-    return parseDailyCsv(csv)
-  } catch (error) {
-    return {
-      error: 'network',
-      message: text(
-        `读取官方每日用量失败：${errorMessage(error)}`,
-        `Could not read official daily usage: ${errorMessage(error)}`,
-      ),
-    }
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-const dailyCache = new Map()
-const dailyPending = new Map()
-
-async function fetchDailyGoUsage (key) {
-  const cached = dailyCache.get(key)
-  if (cached !== undefined && Date.now() - cached.time < cached.ttl) return cached.value
-  const running = dailyPending.get(key)
-  if (running !== undefined) return running
-  const task = loadDailyGoUsage(key)
-    .then((value) => {
-      const ttl = value.error === undefined ? DAILY_CACHE_MS : DAILY_FAILURE_CACHE_MS
-      dailyCache.set(key, { time: Date.now(), ttl, value })
-      return value
-    })
-    .finally(() => dailyPending.delete(key))
-  dailyPending.set(key, task)
-  return task
-}
-
 async function fetchOpencodeGo ({ key, baseURL, signal }) {
-  const dailyPromise = fetchDailyGoUsage(key)
   const candidates = []
   candidates.push(OPENCODE_USAGE_URL)
   if (typeof baseURL === 'string' && baseURL.length > 0) {
@@ -534,9 +365,8 @@ async function fetchOpencodeGo ({ key, baseURL, signal }) {
       return {
         status: 'ok',
         windows,
-        daily: await dailyPromise,
         source: url,
-        capabilities: ['percent-windows', 'reset-times', 'daily-cost'],
+        capabilities: ['percent-windows', 'reset-times'],
       }
     }
     last = result
@@ -992,7 +822,6 @@ async function buildSnapshot (ctx, goalsState, requestedProvider, force) {
     source: undefined,
     capabilities: [],
     note: undefined,
-    daily: undefined,
   }
 
   if (providerId.length === 0) {
@@ -1053,7 +882,6 @@ async function buildSnapshot (ctx, goalsState, requestedProvider, force) {
     source: result.source,
     capabilities: result.capabilities || [],
     note: result.note,
-    daily: result.daily,
     fetchedAt: new Date().toISOString(),
     forced: force === true,
   }
@@ -1075,6 +903,21 @@ export async function apply (ctx) {
     }
   }
 
+  let baselinesState = { version: 1, providers: {} }
+  try {
+    const text = (await readFile(baselinesFile(), 'utf8')).replace(/^\uFEFF/, '')
+    const parsed = JSON.parse(text)
+    if (parsed !== null && typeof parsed === 'object'
+      && parsed.providers !== null && typeof parsed.providers === 'object'
+      && !Array.isArray(parsed.providers)) {
+      baselinesState = { version: 1, providers: parsed.providers }
+    }
+  } catch (error) {
+    if (error?.code !== 'ENOENT') {
+      console.warn(`provider-usage: cannot read baselines file: ${errorMessage(error)}`)
+    }
+  }
+
   let saveChain = Promise.resolve()
   const persistGoals = () => {
     saveChain = saveChain.then(async () => {
@@ -1090,6 +933,78 @@ export async function apply (ctx) {
     return saveChain
   }
 
+  let baselineSaveChain = Promise.resolve()
+  const persistBaselines = () => {
+    baselineSaveChain = baselineSaveChain.then(async () => {
+      await mkdir(dataDirectory(), { recursive: true })
+      const file = baselinesFile()
+      const temp = `${file}.tmp`
+      await writeFile(temp, `${JSON.stringify(baselinesState, null, 2)}\n`, 'utf8')
+      await rename(temp, file)
+    }).catch((error) => {
+      console.warn(`provider-usage: cannot save baselines: ${errorMessage(error)}`)
+      throw error
+    })
+    return baselineSaveChain
+  }
+
+  const annotateToday = async (snapshot) => {
+    if (snapshot === null || typeof snapshot !== 'object' || snapshot.status !== 'ok') return snapshot
+    if (!Array.isArray(snapshot.windows) || snapshot.windows.length === 0) return snapshot
+    const providerId = snapshot.provider?.id
+    if (typeof providerId !== 'string' || providerId.length === 0) return snapshot
+    const date = beijingDayKey()
+    const now = new Date().toISOString()
+    const provider = baselinesState.providers[providerId] ?? {}
+    baselinesState.providers[providerId] = provider
+    const day = provider[date] ?? {}
+    provider[date] = day
+    let changed = false
+    const windows = snapshot.windows.map((window) => {
+      if (window === null || typeof window !== 'object') return window
+      if (window.unit !== 'percent' || (window.id !== 'weekly' && window.id !== 'monthly')) return window
+      const current = Number(window.used)
+      if (!Number.isFinite(current) || current < 0) return window
+      let baseline = day[window.id]
+      if (baseline === null || typeof baseline !== 'object'
+        || !Number.isFinite(Number(baseline.percent)) || typeof baseline.at !== 'string') {
+        baseline = { percent: current, at: now }
+        day[window.id] = baseline
+        changed = true
+      }
+      let delta = current - Number(baseline.percent)
+      if (delta < 0) {
+        // The quota reset after the day's baseline. The current bar is all
+        // post-reset usage, so count it as today's addition.
+        delta = current
+        baseline = { percent: 0, at: now, reset: true }
+        day[window.id] = baseline
+        changed = true
+      }
+      return {
+        ...window,
+        today: {
+          percent: Math.max(0, Math.min(current, delta)),
+          baselinePercent: Number(baseline.percent),
+          baselineAt: baseline.at,
+          date,
+          reset: baseline.reset === true,
+        },
+      }
+    })
+    if (changed) {
+      const cutoff = beijingDayKey(Date.now() - 8 * 86_400_000)
+      for (const key of Object.keys(provider)) {
+        if (key < cutoff) {
+          delete provider[key]
+          changed = true
+        }
+      }
+      await persistBaselines().catch(() => {})
+    }
+    return { ...snapshot, windows }
+  }
+
   const cache = new Map()
   const pending = new Map()
 
@@ -1102,9 +1017,10 @@ export async function apply (ctx) {
     const running = pending.get(key)
     if (running !== undefined) return running
     const task = buildSnapshot(ctx, goalsState, providerId, force)
-      .then((snapshot) => {
-        cache.set(key, { time: Date.now(), snapshot })
-        return snapshot
+      .then(async (snapshot) => {
+        const annotated = await annotateToday(snapshot)
+        cache.set(key, { time: Date.now(), snapshot: annotated })
+        return annotated
       })
       .catch((error) => {
         const fallback = emptySnapshot(ctx, providerId)

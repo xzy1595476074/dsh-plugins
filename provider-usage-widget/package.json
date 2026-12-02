@@ -1,6 +1,6 @@
 {
   "name": "@local/provider-usage-widget",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "private": true,
   "type": "module",
   "description": "A draggable floating card that shows the selected API provider's official usage windows, reset times, and local goals.",
