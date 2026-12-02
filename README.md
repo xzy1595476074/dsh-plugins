@@ -15,7 +15,13 @@
 
 ## 通过插件索引安装（推荐）
 
-索引地址：
+索引地址（GitHub Pages，推荐）：
+
+```
+https://xzy1595476074.github.io/dsh-plugins/market/index.json
+```
+
+备用地址（有些网络下 `raw.githubusercontent.com` 的直连会被重置，报 `fetch failed: read ECONNRESET`）：
 
 ```
 https://raw.githubusercontent.com/xzy1595476074/dsh-plugins/main/market/index.json
@@ -36,7 +42,8 @@ https://raw.githubusercontent.com/xzy1595476074/dsh-plugins/main/market/index.js
 1. 改代码，改那个插件 `package.json` 的 `version`（必须比已发布的大，否则「发现」里不会出现更新）；
 2. `git commit` + `git push`；
 3. 跑 `node scripts/market-index.mjs` 重新生成 `market/index.json`，它会把四个插件的当前版本和当前 HEAD 提交写进去；
-4. `git commit market/index.json` + `git push`。
+4. `git commit market/index.json` + `git push`；
+5. 等约一分钟让 GitHub Pages 重建，再在「发现」页点刷新（索引本身有 10 分钟缓存）。
 
 两份提交分开是刻意的：索引要指向一个真实存在的、含代码的提交。
 
