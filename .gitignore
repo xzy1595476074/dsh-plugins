@@ -5,10 +5,16 @@
 !/README.md
 !/market/
 !/scripts/
+!/tools/
 !/dsh-cursor-projects/
 !/turn-finish-notifier/
 !/provider-usage-widget/
 !/turn-visibility/
+
+/tools/*
+!/tools/rail-switch/
+!/tools/asar.mjs
+!/tools/recover-original.mjs
 
 **/node_modules/
 *.tgz
