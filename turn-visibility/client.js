@@ -346,6 +346,26 @@ window.__ModuleLoader__.load({
           store.set({ ...store.get(), reveal })
         }
 
+        // Announce the hidden set to the page. The turn rail is drawn by the
+        // built-in Chat plugin, which cannot read this store: it listens for
+        // `dsh-turn-visibility` and reads `window.__dshTurnVisibility` so a
+        // hidden turn never gets a rail mark. Published state only, never the
+        // store itself, so the rail cannot mutate it.
+        const publishVisibility = () => {
+          try {
+            const value = store.get()
+            window.__dshTurnVisibility = {
+              sessions: value.sessions,
+              reveal: value.reveal,
+            }
+            window.dispatchEvent(new Event('dsh-turn-visibility'))
+          } catch {
+            // A page without window (tests) simply skips the bridge.
+          }
+        }
+        ctx.effect(() => store.subscribe(publishVisibility), 'turn-visibility: rail bridge')
+        publishVisibility()
+
         ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
           name: 'conversation.chat.turnTail',
           id: 'turn-visibility.hide',

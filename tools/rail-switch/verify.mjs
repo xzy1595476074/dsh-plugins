@@ -4,11 +4,14 @@
  *   node tools/rail-switch/verify.mjs
  *
  * Checks, in order:
- *   1. the client bundle compiles after the scrollbar patch;
+ *   1. the client bundle compiles after every edit;
  *   2. the human-only filter keeps human turns and drops auto rounds;
- *   3. the reading-position fraction lands between the visible marks;
- *   4. the mini-scrollbar geometry (thumb, tick visibility, pointer mapping);
- *   5. the host `/goal` fold attaches the command to the next turn once.
+ *   3. hidden turns (from `@local/turn-visibility`) get no rail mark, while the
+ *      dimmed reveal state brings them back;
+ *   4. a hidden turn still yields an interpolated reading position;
+ *   5. the mini-scrollbar geometry (thumb, tick visibility, pointer mapping);
+ *   6. a rail jump falls back to the next reachable row;
+ *   7. the host `/goal` fold attaches the command to the next turn once.
  */
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -23,7 +26,7 @@ const patched = patchedClient(baseline)
 new vm.Script(patched, { filename: 'ui-chat-client.patched.js' })
 console.log('ok: patched client bundle compiles')
 
-// 2..3. rail merge helpers ------------------------------------------------
+// 2..4. rail merge helpers ------------------------------------------------
 function extractFunction(text, signature) {
   const from = text.indexOf(signature)
   if (from < 0) throw new Error(`missing ${signature}`)
@@ -40,18 +43,23 @@ function extractFunction(text, signature) {
 }
 
 const railSource = [
+  'const EMPTY_HIDDEN=new Set;',
   extractFunction(patched, 'function outlineEntry('),
   extractFunction(patched, 'function outlineEntries('),
   extractFunction(patched, 'function railHumanOnlyOn('),
   extractFunction(patched, 'function railHostTurns('),
+  extractFunction(patched, 'function railHiddenSet('),
   extractFunction(patched, 'function railPosition('),
   extractFunction(patched, 'function mergeTurnRailItemsRaw('),
   extractFunction(patched, 'function mergeTurnRailItems('),
 ].join('\n')
 
-const railFactory = new vm.Script(`(function(window,SessionSeq,EMPTY_ITEMS$1){${railSource};return{mergeTurnRailItems,railPosition}})`)
-const buildRail = store => railFactory.runInNewContext({})(
-  { localStorage: { getItem: key => store[key] ?? null } },
+const railFactory = new vm.Script(`(function(window,SessionSeq,EMPTY_ITEMS$1){${railSource};return{mergeTurnRailItems,railPosition,railHiddenSet}})`)
+const buildRail = (settings = {}, bridge) => railFactory.runInNewContext({})(
+  {
+    localStorage: { getItem: key => settings[key] ?? null },
+    __dshTurnVisibility: bridge,
+  },
   value => value,
   [],
 )
@@ -63,13 +71,13 @@ const outline = [
   { turn: 4, seq: 40, prompt: '', response: '自动续跑第 4 轮' },
   { turn: 5, seq: 50, prompt: '', response: '我发的一张图' },
   { turn: 6, seq: 60, prompt: '', response: '自动续跑第 6 轮' },
-  { turn: 7, seq: 70, prompt: '再改一处', response: '好' },
+  { turn: 7, seq: 70, prompt: '再改一次', response: '好' },
 ]
 const loaded = [
   { turn: 1, anchorKey: 'k1', prompt: '把导航改一下', response: '好的', human: true },
   { turn: 2, anchorKey: 'k2', prompt: '', response: '开始', human: false },
   { turn: 5, anchorKey: 'k5', prompt: '', response: '我发的一张图', human: true },
-  { turn: 7, anchorKey: 'k7', prompt: '再改一处', response: '好', human: true },
+  { turn: 7, anchorKey: 'k7', prompt: '再改一次', response: '好', human: true },
 ]
 
 const off = buildRail({ 'dsh.rail.humanOnly': '0' }).mergeTurnRailItems(loaded, outline)
@@ -79,12 +87,23 @@ assert.equal(on.map(item => item.turn).join(','), '1,2,5,7', 'switch on keeps hu
 console.log('ok: switch off ->', off.map(item => item.turn).join(','))
 console.log('ok: switch on  ->', on.map(item => item.turn).join(','))
 
-const rail = buildRail({})
-const position = rail.railPosition(on, loaded, outline, 3)
-assert.ok(position !== null && position > 1 && position < 2, `turn 3 sits between marks 1 and 2, got ${String(position)}`)
-console.log('ok: position for hidden turn 3 ->', position)
+const session = 'session-test'
+assert.equal(buildRail({}).railHiddenSet(session).size, 0, 'no bridge means nothing hidden')
+const hiddenBridge = { sessions: { [session]: [2, 5] }, reveal: {} }
+assert.equal([...buildRail({}, hiddenBridge).railHiddenSet(session)].join(','), '2,5', 'host hidden set reaches the rail')
+assert.equal(buildRail({}, { sessions: { [session]: [2] }, reveal: { [session]: true } }).railHiddenSet(session).size, 0, 'dimmed reveal state shows hidden turns again')
 
-// 4. mini-scrollbar geometry ----------------------------------------------
+const withHidden = buildRail({}, hiddenBridge)
+const filtered = withHidden.mergeTurnRailItems(loaded, outline, withHidden.railHiddenSet(session))
+assert.equal(filtered.map(item => item.turn).join(','), '1,7', 'hidden turns get no rail mark')
+console.log('ok: hidden 2,5 ->', filtered.map(item => item.turn).join(','))
+
+// A hidden active turn still yields a fractional position between the marks that remain.
+const position = buildRail({}).railPosition(filtered, loaded, outline, 5)
+assert.ok(position !== null && position > 0 && position < 1, `hidden turn 5 sits between marks 1 and 7, got ${String(position)}`)
+console.log('ok: position for hidden turn 5 ->', position)
+
+// 5. mini-scrollbar geometry ----------------------------------------------
 const geometryFactory = new vm.Script(`(function(){${GEOMETRY_SOURCE};return{railTrackGeometry,railOffsetForPointer}})`)
 const { railTrackGeometry, railOffsetForPointer } = geometryFactory.runInNewContext({})()
 
@@ -114,7 +133,14 @@ assert.ok(clickOffset > tall.maxScroll * 0.4 && clickOffset < tall.maxScroll * 0
 assert.equal(railOffsetForPointer(999, 0, 0, tall.travel, tall.maxScroll), tall.maxScroll, 'dragging past the end clamps')
 console.log('ok: geometry and pointer mapping')
 
-// 5. host fold ------------------------------------------------------------
+// 6. jump fallback and follow --------------------------------------------
+assert.ok(patched.includes('this.viewport.scrollToTurn(item.turn)??this.viewport.scrollToTurnAtOrAfter(item.turn)'), 'a rail jump falls back to a reachable row')
+assert.ok(patched.includes('window.addEventListener(`dsh-turn-visibility`,update)'), 'ChatView follows hidden-set changes')
+assert.ok(patched.includes('virtualizer.measurementsCache[activeIndex]'), 'the rail follows from live geometry')
+assert.ok(patched.includes('scrollToIndex(activeIndex,`always`,preferredScrollBehavior())'), 'the rail re-centers a mark that is out of band')
+console.log('ok: jump fallback, hidden-set subscription and live follow wired')
+
+// 7. host fold ------------------------------------------------------------
 const host = readFileSync(`${HERE}/baseline-host-outline.js`, 'utf8')
 const previewFn = host.slice(host.indexOf('function preview('), host.indexOf('const turnOutlineEntriesSchema'))
 const applyBody = (() => {

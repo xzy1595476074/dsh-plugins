@@ -1,39 +1,22 @@
 const fs = require('node:fs')
-const UNPACKED = 'D:/DeepseekHarness/resources/app.asar.unpacked'
-const client = UNPACKED + '/dsh/node_modules/@deepseek-ai/dsh-client-ui-chat/lib/client.js'
-const host = UNPACKED + '/dsh/node_modules/@deepseek-ai/dsh-session-turn-outline/lib/index.js'
+const root = 'D:/DeepseekHarness/resources/app.asar'
+const client = root + '/dsh/node_modules/@deepseek-ai/dsh-client-ui-chat/lib/client.js'
+const host = root + '/dsh/node_modules/@deepseek-ai/dsh-session-turn-outline/lib/index.js'
 const bundle = fs.readFileSync(client, 'utf8')
 const outline = fs.readFileSync(host, 'utf8')
-
-// The archive header must still point these two entries at the unpacked copies.
-// Read the archive itself with the asar wrapper disabled, or Electron would try
-// to open `app.asar` as a directory inside itself.
-const archive = 'D:/DeepseekHarness/resources/app.asar'
-process.noAsar = true
-const raw = fs.readFileSync(archive)
-process.noAsar = false
-const jsonLen = raw.readUInt32LE(12)
-const header = JSON.parse(raw.subarray(16, 16 + jsonLen).toString('utf8'))
-function entry(path) {
-  let node = header
-  for (const part of path.split('/')) node = node.files[part]
-  return node
-}
-const clientEntry = entry('dsh/node_modules/@deepseek-ai/dsh-client-ui-chat/lib/client.js')
-const hostEntry = entry('dsh/node_modules/@deepseek-ai/dsh-session-turn-outline/lib/index.js')
-
-const checks = {
+const bridge = fs.readFileSync('F:/Downloads/dsh-work/turn-visibility/client.js', 'utf8')
+console.log(JSON.stringify({
   electron: process.versions.electron,
-  headerMarksClientUnpacked: clientEntry.unpacked === true,
-  headerMarksHostUnpacked: hostEntry.unpacked === true,
   clientChars: bundle.length,
-  hasFilter: bundle.includes('railHumanOnlyOn'),
+  hasHumanOnlyFilter: bundle.includes('railHumanOnlyOn'),
   hasSettingsRow: bundle.includes('rail-human-only'),
   hasPositionMarker: bundle.includes('rail-position'),
   hasMiniScrollbar: bundle.includes('RailMiniScrollbar'),
-  hasGeometryHelper: bundle.includes('function railTrackGeometry('),
+  hasHiddenFilter: bundle.includes('function railHiddenSet('),
+  hasHiddenSubscription: bundle.includes('dsh-turn-visibility'),
+  hasJumpFallback: bundle.includes('scrollToTurnAtOrAfter(item.turn)'),
   hostChars: outline.length,
   hostHasCommandPrompt: outline.includes('case "command/run"'),
   hostStateVersion3: outline.includes('stateVersion: 3,'),
-}
-console.log(JSON.stringify(checks, null, 2))
+  pluginPublishesBridge: bridge.includes('__dshTurnVisibility') && bridge.includes('dsh-turn-visibility'),
+}, null, 2))

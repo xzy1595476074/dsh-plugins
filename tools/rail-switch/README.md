@@ -5,7 +5,9 @@
 1. **只列我的输入**：导航隐藏目标模式自动续跑的轮次（设置 → 通用有开关，默认开）；
 2. **命令算输入**：`/goal`、`/goal edit`、`/compact` 这类仅日志命令会作为下一轮的导航标签；
 3. **位置提示**：阅读位置落在被隐藏的轮次时，导航在相邻两格之间画一条位置线，并让自动跟随用它定位；
-4. **迷你滚动条**（本次新增）：刻度梯子溢出时，在刻度**左侧**出现一根细滚动条，可拖动、可点轨道跳转；不溢出时只留 8px 列位、不绘制；当阅读位置不在滑块内时，条上出现一条 1px 的阅读位置刻度。
+4. **迷你滚动条**：刻度梯子溢出时，在刻度**左侧**出现一根细滚动条，可拖动、可点轨道跳转；不溢出时只留 8px 列位、不绘制；当阅读位置不在滑块内时，条上出现一条 1px 的阅读位置刻度；
+5. **尊重「隐藏此轮」**：`@local/turn-visibility` 隐藏的轮次在导航里彻底消失（不占格、不参与高亮、不能跳），该会话处于「临时显示隐藏轮」状态时又恢复显示；
+6. **跟随位置**：导航视口按当前阅读位置实时跟随（不再依赖「上次已跟随过」的旧索引），跳转到锚点已不可见的刻度时退到最近的可用行。
 
 ## 为什么是补丁而不是插件
 
@@ -57,14 +59,27 @@ node F:\Downloads\dsh-work\tools\rail-switch\verify.mjs
 - 迷你滚动条没有键盘操作；`aria-label` 是写死的中文，没走 locale 服务。
 - DSH 升级会整体替换 `resources/`：补丁丢失，需按新版本重建 `baseline-*.js`（顶替 `original-*.js` 后重跑 `patch.mjs`）。
 
+## 与 turn-visibility 的关系
+
+「隐藏此轮」由 `@local/turn-visibility` 实现（`F:\Downloads\dsh-work\turn-visibility`）。它的客户端半把隐藏集合发布到页面：
+
+```js
+window.__dshTurnVisibility = { sessions, reveal }
+window.dispatchEvent(new Event('dsh-turn-visibility'))
+```
+
+本补丁里的 `railHiddenSet()` 读这个快照，`mergeTurnRailItems` 据此丢掉刻度，ChatView 订阅事件重算。该会话处于「临时显示隐藏轮」状态时返回空集合，刻度恢复显示。没装这个插件时没有桥接对象，导航照旧显示所有轮次——两个改动可以各自独立工作。
+
+`turn-visibility` 版本已从 1.0.0 提到 1.1.0；发布（提交 + 重生成 `market/index.json` + push）是单独一步，本工具不代做。
+
 ## 文件
 
 | 文件 | 作用 |
 |---|---|
-| `patch.mjs` | 增量改写生成两个补丁 bundle 并写入 unpacked |
-| `verify.mjs` | 编译校验 + 过滤/位置/几何/宿主折叠单测 |
-| `restore.mjs` | 把 `original-*.js` 写回 unpacked |
-| `baseline-client.js` / `baseline-host-outline.js` | 打补丁的基线（已含 v3 改动） |
+| `patch.mjs` | 增量改写生成两个补丁 bundle 并写入 unpacked（基线是上一版补丁产物，不是上游原版） |
+| `verify.mjs` | 编译校验 + 过滤/隐藏/位置/几何/跟随/宿主折叠单测 |
+| `restore.mjs` | 把 `original-*.js` 写回 unpacked（彻底回到上游原版） |
+| `baseline-client.js` / `baseline-host-outline.js` | 打补丁的基线（已含开关、命令标签、位置线） |
 | `original-client.js` / `original-host-outline.js` | 从 asar 数据区恢复的原始文本（回滚用） |
 | `probe-asar.cjs` | 用 Electron 的 asar 通道核对装好的 bundle |
 | `apply.cmd` / `restore.cmd` | 双击入口 |

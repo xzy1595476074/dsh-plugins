@@ -80,11 +80,79 @@ const RAIL_ANCHOR = 'function TurnNavigatorRail({items,activeTurn,busyTurn,onNav
 const CHILDREN_ANCHOR = 'children:[positionRatio===void 0||positionRatio===null?null:'
 const CHILDREN_AFTER = 'children:[(0,react_jsx_runtime.jsx)(RailMiniScrollbar,{virtualizer,positionRatio},`rail-mini`),positionRatio===void 0||positionRatio===null?null:'
 
-/** Apply this patch's edits to the baseline client bundle. */
+/**
+ * Hidden turns never become rail marks. `@local/turn-visibility` publishes its
+ * hidden set on `window.__dshTurnVisibility` and fires `dsh-turn-visibility`;
+ * this half reads that snapshot and drops those turns from both rail sources.
+ * While a session is in its dimmed "reveal" state the turns come back, so they
+ * can still be reached and unhidden.
+ */
+const HIDDEN_SOURCE = [
+  'const EMPTY_HIDDEN=new Set;',
+  'function railHiddenSet(sessionId){',
+  'try{const bridge=window.__dshTurnVisibility;',
+  'if(bridge===null||bridge===void 0)return EMPTY_HIDDEN;',
+  'const sessions=bridge.sessions??{};const reveal=bridge.reveal??{};',
+  'if(reveal[sessionId]===true)return EMPTY_HIDDEN;',
+  'const turns=Array.isArray(sessions[sessionId])?sessions[sessionId]:[];',
+  'if(turns.length===0)return EMPTY_HIDDEN;',
+  'const set=new Set;',
+  'for(const turn of turns)if(typeof turn===`number`&&Number.isSafeInteger(turn))set.add(turn);',
+  'return set}catch{return EMPTY_HIDDEN}}',
+].join('')
+
+const MERGE_BEFORE = 'function mergeTurnRailItems(loaded,outline){try{if(!railHumanOnlyOn())return mergeTurnRailItemsRaw(loaded,outline);const hostTurns=railHostTurns(outline);const keptLoaded=loaded.filter(item=>hostTurns.has(item.turn)||(item.human===void 0?item.prompt!==``:item.human));const keptOutline=Array.isArray(outline)?outline.filter(entry=>entry!==null&&typeof entry===`object`&&entry.prompt!==``):outline;return mergeTurnRailItemsRaw(keptLoaded,keptOutline)}catch{return mergeTurnRailItemsRaw(loaded,outline)}}'
+const MERGE_AFTER = HIDDEN_SOURCE + 'function mergeTurnRailItems(loaded,outline,hidden){const skip=hidden===void 0?EMPTY_HIDDEN:hidden;const loadedKept=skip.size===0?loaded:loaded.filter(item=>!skip.has(item.turn));const outlineKept=skip.size===0?outline:Array.isArray(outline)?outline.filter(entry=>entry===null||typeof entry!==`object`||typeof entry.turn!==`number`||!skip.has(entry.turn)):outline;try{if(!railHumanOnlyOn())return mergeTurnRailItemsRaw(loadedKept,outlineKept);const hostTurns=railHostTurns(outlineKept);const keptLoaded=loadedKept.filter(item=>hostTurns.has(item.turn)||(item.human===void 0?item.prompt!==``:item.human));const keptOutline=Array.isArray(outlineKept)?outlineKept.filter(entry=>entry!==null&&typeof entry===`object`&&entry.prompt!==``):outlineKept;return mergeTurnRailItemsRaw(keptLoaded,keptOutline)}catch{return mergeTurnRailItemsRaw(loadedKept,outlineKept)}}'
+
+/** Rail items recompute when the hidden set changes; ChatView subscribes to the bridge event. */
+const ITEMS_BEFORE = 'const railItems=(0,react.useMemo)(()=>mergeTurnRailItems(turnNavigationItems,turnOutline),[turnNavigationItems,turnOutline]);'
+const ITEMS_AFTER = [
+  'const[railHidden,setRailHidden]=(0,react.useState)(()=>railHiddenSet(sessionId));',
+  '(0,react.useEffect)(()=>{const update=()=>setRailHidden(railHiddenSet(sessionId));update();window.addEventListener(`dsh-turn-visibility`,update);return()=>{window.removeEventListener(`dsh-turn-visibility`,update)}},[sessionId]);',
+  'const railItems=(0,react.useMemo)(()=>mergeTurnRailItems(turnNavigationItems,turnOutline,railHidden),[turnNavigationItems,turnOutline,railHidden]);',
+].join('')
+
+const POSITION_BEFORE = 'positionRatio:railPosition(railItems,turnNavigationItems,turnOutline,scroll.activeTurn)'
+const POSITION_AFTER = 'positionRatio:railPosition(railItems,turnNavigationItems,turnOutline,scroll.activeTurn,railHidden)'
+
+/** A rail mark whose anchor is hidden or absent still reaches a real row instead of doing nothing. */
+const JUMP_BEFORE = 'if(item.anchor.kind===`loaded`){this.cancel();const landing=this.viewport.scrollToTurn(item.turn);if(landing===null)return;'
+const JUMP_AFTER = 'if(item.anchor.kind===`loaded`){this.cancel();const landing=this.viewport.scrollToTurn(item.turn)??this.viewport.scrollToTurnAtOrAfter(item.turn);if(landing===null)return;'
+
+/**
+ * The rail follows the reading position on live geometry instead of trusting a
+ * remembered "already followed" index. The old bookkeeping recorded the target
+ * before scrolling, so one scroll that did not move the viewport (a stale
+ * measurement, a detach) left the rail parked for good — the "stays where I last
+ * clicked" symptom.
+ */
+const FOLLOW_BEFORE = '(0,react.useEffect)(()=>{if(viewHeight<=0){initialization.current.follow=null;return}if(activeIndex===void 0||pointerInsideRef.current)return;const previous=initialization.current.follow;if(previous?.index===activeIndex&&previous.count===items.length&&previous.height===viewHeight)return;initialization.current.follow={index:activeIndex,count:items.length,height:viewHeight};scrollToIndex(activeIndex,`if-needed`,previous?.count===items.length&&previous.height===viewHeight?preferredScrollBehavior():`instant`)},[activeIndex,items.length,viewHeight,scrollToIndex]);'
+const FOLLOW_AFTER = [
+  '(0,react.useEffect)(()=>{',
+  'if(viewHeight<=0){initialization.current.follow=null;return}',
+  'if(activeIndex===void 0||pointerInsideRef.current)return;',
+  'const measurement=virtualizer.measurementsCache[activeIndex];',
+  'const current=virtualizer.scrollOffset??0;',
+  'const scrollPaddingStart=virtualizer.options?.scrollPaddingStart??24;',
+  'const scrollPaddingEnd=virtualizer.options?.scrollPaddingEnd??24;',
+  'if(measurement!==void 0){',
+  'const center=measurement.start+measurement.size/2;',
+  'if(center>=current+scrollPaddingStart&&center<=current+viewHeight-scrollPaddingEnd)return}',
+  'initialization.current.follow={index:activeIndex,count:items.length,height:viewHeight};',
+  'scrollToIndex(activeIndex,`always`,preferredScrollBehavior())},',
+  '[activeIndex,items.length,viewHeight,scrollToIndex,virtualizer]);',
+].join('')
+
+/** Apply this patch set's edits to the baseline client bundle. */
 export function patchedClient(baseline) {
   if (baseline.includes('RailMiniScrollbar')) throw new Error('baseline already carries the scrollbar patch')
   let next = replaceOnce(baseline, RAIL_ANCHOR, GEOMETRY_SOURCE + COMPONENT_SOURCE + RAIL_ANCHOR, 'rail component')
   next = replaceOnce(next, CHILDREN_ANCHOR, CHILDREN_AFTER, 'rail nav children')
+  next = replaceOnce(next, MERGE_BEFORE, MERGE_AFTER, 'hidden-turn rail filter')
+  next = replaceOnce(next, ITEMS_BEFORE, ITEMS_AFTER, 'ChatView hidden subscription')
+  next = replaceOnce(next, POSITION_BEFORE, POSITION_AFTER, 'position ratio argument')
+  next = replaceOnce(next, JUMP_BEFORE, JUMP_AFTER, 'rail jump fallback')
+  next = replaceOnce(next, FOLLOW_BEFORE, FOLLOW_AFTER, 'rail follow')
   return next
 }
 

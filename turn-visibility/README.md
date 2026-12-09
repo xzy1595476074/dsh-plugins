@@ -31,6 +31,25 @@ open conversation:
 No chat component is replaced, so streaming, paging and scroll behaviour keep
 working.
 
+## The turn rail
+
+The right-hand turn rail is drawn by the built-in Chat plugin, which cannot read
+this plugin's store. So the Client half publishes the hidden set to the page:
+
+```js
+window.__dshTurnVisibility = { sessions, reveal }
+window.dispatchEvent(new Event('dsh-turn-visibility'))
+```
+
+published on every change (and once at startup). The locally patched Chat
+bundle reads that snapshot and gives hidden turns no rail mark, no reading
+position and no jump target; a session in the dimmed "reveal" state keeps its
+marks so the turns can still be reached and unhidden. Without the bridge (plugin
+off, or a stock Chat bundle) the rail simply shows every turn.
+
+The rail side lives outside this repository:
+`F:\Downloads\dsh-work\tools\rail-switch\` documents and applies it.
+
 ## Where the state lives
 
 `$DSH_HOME/turn-visibility/sessions.json`

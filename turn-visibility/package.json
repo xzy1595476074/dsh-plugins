@@ -1,6 +1,6 @@
 {
   "name": "@local/turn-visibility",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Hides a single turn in a conversation and shows it again later. Presentation only: the session log and the model context stay unchanged.",
