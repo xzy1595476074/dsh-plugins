@@ -1,0 +1,3 @@
+- insert:
+    - id: top-nav-tabs
+      name: '@local/top-nav-tabs'

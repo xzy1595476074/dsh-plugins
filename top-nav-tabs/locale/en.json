@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Top navigation tabs",
+    "description": "Replaces the left column's everyday job with one tab row in the conversation header: a workspace picker, the workspace's session tabs, and the panel entries as tabs. The left column collapses once per load and its toggle stays in the row.",
+    "detail": "docs/DETAIL.md"
+  }
+}

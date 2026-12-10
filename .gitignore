@@ -11,6 +11,7 @@
 !/provider-usage-widget/
 !/turn-visibility/
 !/subagent-board/
+!/top-nav-tabs/
 
 /tools/*
 !/tools/rail-switch/

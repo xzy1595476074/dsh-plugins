@@ -61,6 +61,14 @@ const PLUGINS = [
       zh: '重排会话头部的子智能体浮层：运行中的排在最前，已结束的收进第二层，状态用颜色区分。',
     },
   },
+  {
+    dir: 'top-nav-tabs',
+    title: { en: 'Top navigation tabs', zh: '顶部页签导航' },
+    description: {
+      en: 'One tab row in the conversation header: a workspace picker, the workspace session tabs, and the panel entries as tabs.',
+      zh: '把工作区下拉、当前工作区的会话页签、插件与自动化等页面入口收进会话标题栏的一行页签。',
+    },
+  },
 ]
 
 function headCommit () {
