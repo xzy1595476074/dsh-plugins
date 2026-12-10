@@ -120,6 +120,8 @@ window.__ModuleLoader__.load({
 .sbb-metrics{flex:none;display:flex;flex-direction:column;align-items:flex-end;font-size:10px;line-height:15px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-variant-numeric:tabular-nums;white-space:nowrap}
 .sbb-metrics span:first-child{line-height:17px}
 .sbb-footer{display:flex;align-items:center;gap:6px;box-sizing:border-box;width:100%;margin-top:4px;padding:7px 8px 5px;border:0;border-top:.5px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.sbb-footer svg{flex:none;width:12px;height:12px}
+.sbb-footer-text{flex:1 1 auto;min-width:0}
 .sbb-footer:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 .sbb-footer:focus-visible{outline:none;background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 .sbb-error{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;font-size:11px;line-height:16px;color:var(--dsw-alias-state-error-primary)}
@@ -214,7 +216,7 @@ window.__ModuleLoader__.load({
     }
 
     function Chevron() {
-      return h('svg', { viewBox: '0 0 12 12', fill: 'none', 'aria-hidden': true },
+      return h('svg', { viewBox: '0 0 12 12', fill: 'none', width: 12, height: 12, 'aria-hidden': true },
         h('path', { d: 'M4.5 2.5 8 6l-3.5 3.5', stroke: 'currentColor', strokeWidth: '1.2', strokeLinecap: 'round', strokeLinejoin: 'round' }))
     }
 
@@ -479,7 +481,7 @@ window.__ModuleLoader__.load({
           type: 'button',
           className: 'sbb-footer',
           onClick: () => { setLayer('settled'); setExpanded(new Set()) },
-        }, h(Chevron), t('finished.button', { count: settledEntries.length }))),
+        }, h(Chevron), h('span', { className: 'sbb-footer-text' }, t('finished.button', { count: settledEntries.length })))),
         document.body,
       )
 
@@ -508,7 +510,9 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale'],
+      // The page provides these services; declaring them makes activation wait
+      // for them instead of reaching an undefined handle at click time.
+      inject: ['slots', 'locale', 'uiWorkspace', 'sessions'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, DICT), 'subagent-board: dictionaries')
         ctx.effect(() => {
@@ -518,16 +522,41 @@ window.__ModuleLoader__.load({
           document.head.appendChild(style)
           return () => { style.remove() }
         }, 'subagent-board: panel styles')
-      const openChildSession = address => {
+      const serviceOf = name => {
         try {
-          ctx.uiWorkspace?.openSession?.(address)
+          const viaGet = typeof ctx.get === 'function' ? ctx.get(name) : undefined
+          if (viaGet !== undefined && viaGet !== null) return viaGet
+        } catch {
+          // Not exposed through get(); fall back to the context property below.
+        }
+        try {
+          return ctx[name]
+        } catch {
+          return undefined
+        }
+      }
+      const openChildSession = address => {
+        const workspace = serviceOf('uiWorkspace')
+        if (workspace === undefined || workspace === null || typeof workspace.openSession !== 'function') {
+          console.error('[subagent-board] the navigation service is unavailable', address)
+          return
+        }
+        try {
+          workspace.openSession(address)
         } catch (error) {
-          console.error('[subagent-board] failed to open the child session:', error)
+          console.error('[subagent-board] failed to open the child session by address:', error)
+          try {
+            workspace.openSession(address.childSessionId)
+          } catch (fallbackError) {
+            console.error('[subagent-board] failed to open the child session by id:', fallbackError)
+          }
         }
       }
       const refreshSession = id => {
+        const sessions = serviceOf('sessions')
+        if (sessions === undefined || sessions === null || typeof sessions.refreshProjections !== 'function') return
         try {
-          void ctx.sessions?.refreshProjections?.(id)
+          void sessions.refreshProjections(id)
         } catch (error) {
           console.error('[subagent-board] failed to refresh the subagent catalog:', error)
         }
