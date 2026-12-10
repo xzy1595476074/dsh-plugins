@@ -254,20 +254,6 @@ window.__ModuleLoader__.load({
       };
 
       return h('div', { className: 'dnt-root' }, [
-        h('button', {
-          key: 'sidebar',
-          type: 'button',
-          className: 'dnt-icon',
-          title: t('toggleSidebar'),
-          'aria-label': t('toggleSidebar'),
-          onClick: () => { nav.toggleSidebar(); },
-        }, h('svg', { viewBox: '0 0 16 16', width: 15, height: 15, 'aria-hidden': true }, [
-          h('rect', {
-            key: 'frame', x: 2.2, y: 3.4, width: 11.6, height: 9.2, rx: 2,
-            fill: 'none', stroke: 'currentColor', strokeWidth: 1.2,
-          }),
-          h('line', { key: 'divider', x1: 6.4, y1: 3.4, x2: 6.4, y2: 12.6, stroke: 'currentColor', strokeWidth: 1.2 }),
-        ])),
         h('select', {
           key: 'workspace',
           className: 'dnt-ws',
