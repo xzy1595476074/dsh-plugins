@@ -1,6 +1,6 @@
 {
   "name": "@local/turn-finish-notifier",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "description": "Windows alerts when a turn finishes or the conversation is waiting on you: a toast that stays, a taskbar flash, and a click that opens that Session.",

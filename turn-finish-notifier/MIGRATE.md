@@ -50,7 +50,7 @@ D:\dsh-plugins\turn-finish-notifier
 
 > 把这个本地目录装成 bundle：`D:\dsh-plugins\turn-finish-notifier`
 
-安装成功会返回 `application: applied`，包名 `@local/turn-finish-notifier`，版本 `1.2.0`。
+安装成功会返回 `application: applied`，包名 `@local/turn-finish-notifier`，版本 `1.3.0`。
 
 ## 3. 第一次运行会自动做的事
 

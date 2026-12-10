@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Subagent board",
+    "description": "Rebuilds the session-header subagent panel: running agents stay on top, finished ones move behind a second layer, and each state gets its own color.",
+    "detail": "docs/DETAIL.md"
+  }
+}

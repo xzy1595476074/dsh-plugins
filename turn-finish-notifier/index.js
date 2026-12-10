@@ -16,7 +16,7 @@
  * it; this half owns that route and hands each request out once.
  */
 import { spawn } from 'node:child_process'
-import { appendFileSync, readFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -32,6 +32,8 @@ const SCHEME = 'dsh-turn-notifier'
 const PENDING_PATH = join(tmpdir(), 'dsh-turn-notifier', 'pending.json')
 /** The path the Client half polls; forwarded unchanged by the desktop shell. */
 const PENDING_ROUTE = '/turn-notifier/pending'
+/** How long a click stays actionable; a page that boots slowly still finds it. */
+const PENDING_TTL_MS = 120000
 
 
 const STATUS_LABELS = {
@@ -285,48 +287,84 @@ export function apply (ctx, config) {
   })
 
   // A toast click is handled outside the page, so the handler records the
-  // session on disk and the Client half polls here for it. Each click is
-  // handed out exactly once, which keeps several open pages from racing.
-  const webServer = ctx.get('webServer')
-  let deliveredNonce = ''
-
-  const takePending = () => {
+  // session on disk and the Client half polls here for it. The request stays
+  // readable until the page acknowledges it, so a page that is still booting
+  // (or reloads mid-jump) keeps getting the same target instead of losing it.
+  const readPending = () => {
     try {
       const parsed = JSON.parse(readFileSync(PENDING_PATH, 'utf8'))
       if (parsed === null || typeof parsed !== 'object') return undefined
       const { sessionId, nonce, at } = parsed
       if (typeof sessionId !== 'string' || sessionId.length === 0) return undefined
-      if (typeof nonce !== 'string' || nonce === deliveredNonce) return undefined
-      if (typeof at === 'number' && Math.abs(Date.now() - at) > 12 * 60 * 60 * 1000) return undefined
-      deliveredNonce = nonce
-      return { sessionId, at }
+      if (typeof nonce !== 'string' || typeof at !== 'number') return undefined
+      if (Date.now() - at > PENDING_TTL_MS) return undefined
+      return { sessionId, nonce, at }
     } catch {
       // No request yet, or a half-written one; either way there is nothing to hand out.
       return undefined
     }
   }
 
-  if (webServer !== undefined && typeof webServer.register === 'function') {
-    ctx.effect(() => {
-      try {
-        return webServer.register({
-          kind: 'exact',
-          path: PENDING_ROUTE,
-          resource: () => {
-            const pending = takePending()
-            if (pending === undefined) return new Response(null, { status: 204 })
-            trace(options, 'clicked', pending)
-            return new Response(JSON.stringify(pending), {
-              status: 200,
-              headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-            })
-          },
-        })
-      } catch (error) {
-        trace(options, 'route-failed', { message: String(error?.message ?? error) })
-        return () => {}
+  const clearPending = () => {
+    try {
+      rmSync(PENDING_PATH, { force: true })
+    } catch {
+      // A vanished file is the same outcome we wanted.
+    }
+  }
+
+  const answerPending = (request) => {
+    let ack = ''
+    let observable = ''
+    try {
+      const search = new URL(request.url).searchParams
+      ack = search.get('ack') ?? ''
+      observable = search.get('obs') ?? ''
+    } catch {
+      // A request without a parsable URL carries no acknowledgement.
+    }
+
+    if (ack.length > 0) {
+      const pending = readPending()
+      if (pending !== undefined && pending.nonce === ack) {
+        clearPending()
+        trace(options, 'acked', { sessionId: pending.sessionId, observed: observable === '1' })
       }
+      return new Response(null, { status: 204 })
+    }
+
+    const pending = readPending()
+    if (pending === undefined) return new Response(null, { status: 204 })
+    trace(options, 'clicked', { sessionId: pending.sessionId })
+    return new Response(JSON.stringify(pending), {
+      status: 200,
+      headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
     })
+  }
+
+  // The webserver can activate after this plugin, so sampling `ctx.get` once at
+  // activation silently loses the route. An injected child plugin waits for the
+  // service and re-registers whenever it comes back.
+  const bindPendingRoute = (host) => {
+    const server = host.webServer ?? host.get?.('webServer')
+    if (server === undefined || typeof server.register !== 'function') {
+      trace(options, 'route-failed', { message: 'webServer is missing' })
+      return () => {}
+    }
+    try {
+      return server.register({ kind: 'exact', path: PENDING_ROUTE, resource: answerPending })
+    } catch (error) {
+      trace(options, 'route-failed', { message: String(error?.message ?? error) })
+      return () => {}
+    }
+  }
+
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['webServer'], (inner) => {
+      inner.effect(() => bindPendingRoute(inner))
+    })
+  } else if (ctx.get('webServer') !== undefined) {
+    ctx.effect(() => bindPendingRoute(ctx))
   }
 
   const resolveTitle = (session) => {

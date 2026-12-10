@@ -41,13 +41,17 @@ Windows 侧的“轮到你了”提醒，两种情况都会响：
     → open-session.ps1 把 {sessionId} 写进 %TEMP%\dsh-turn-notifier\pending.json
       → 顺便 dsh://open 把窗口拉起来
         → 页面里的 Client 半边每秒轮询 /turn-notifier/pending
-          → Host 半边把请求交出去一次，页面调 uiWorkspace.openSession(sessionId)
+          → Host 把请求重复交付（2 分钟内有效），页面调 uiWorkspace.openSession(sessionId)
+            → 页面按住这个会话，直到确认选中，然后回一个 ack 让 Host 删掉请求
 ```
 
-因为请求是一次性交付的，同时开多个页面时只有一个会跳转，不会打架。
+两个和“跳不过去”直接相关的细节：
+
+- **请求不是一次性的**：页面启动慢、或者中途重新加载，下一次轮询还能拿到同一个目标；页面确认跳转成功后才 ack，Host 收到 ack 才删。
+- **页面会按住目标**：桌面壳子启动时会把上次打开的会话恢复回来，这一步有网络往返，可能晚于我们的跳转几百毫秒到几秒。所以 Client 半边在跳转后会持续核对当前选中的会话（读 `uiWorkspace.selection`），发现被恢复操作顶掉就再跳一次；冷启动按住 9 秒，已在运行的页面按住 2.5 秒。
 
 - 应用没在跑也没关系：`dsh://open` 会把它启动起来，页面加载后会取走那次点击。
-- 超过 12 小时的旧点击请求会被忽略。
+- 超过 2 分钟的旧点击请求会被忽略。
 
 ## 配置
 
@@ -89,7 +93,7 @@ Windows 侧的“轮到你了”提醒，两种情况都会响：
 - 调用 `powershell.exe` 运行同目录的 `notify.ps1`（WinRT 通知 + `user32!FlashWindowEx` 闪任务栏）。
 - 注册协议 `dsh-turn-notifier:`（`HKCU\Software\Classes\dsh-turn-notifier`），点击通知时由它调用 `open-session.ps1`。每次发通知都会校验一次命令是否与当前路径一致，插件目录变了会自动修复。
 - 在 `HKCU\Software\Classes\AppUserModelId\com.deepseek.dsh` 写入 `DisplayName`/`IconUri`，否则通知中心里没有发送方名字。
-- 打开 Host 路由 `GET /turn-notifier/pending`，只回一次点击请求，其余时间回 204。
+- 打开 Host 路由 `GET /turn-notifier/pending`，2 分钟内重复交付同一个点击请求，页面 ack 后删除。路由通过 `ctx.inject(['webServer'])` 绑定，webServer 晚于插件启动也不会漏注册。
 - 不改 Harness 的会话日志，不追加任何事件，不阻塞对话。
 
 要彻底撤销：删掉上面两个 HKCU 键，再卸载这个 bundle 即可。
@@ -101,8 +105,9 @@ Windows 侧的“轮到你了”提醒，两种情况都会响：
 - `scheduled`：识别到一轮结束，正在等静默窗口
 - `delivered`：已经交给 PowerShell，`ok` 表示脚本返回了 `toast-ok`；`kind` 区分 `completed`／`error`／`question`／`approval`
 - `withdrawn`：你答完问题或批完工具调用后，这条提醒被收回
-- `clicked`：有页面取走了一次点击请求（说明跳转链路走到了页面）
-- `route-failed`：路由注册失败（通常是已经有一个同名路由）
+- `clicked`：页面取走了一次点击请求
+- `acked`：页面确认跳转完成，请求被删除
+- `route-failed`：路由注册失败（`webServer` 拿不到，或已有同名路由）
 - `failed`：投递出错
 
 如果 `toast-ok` 但屏幕没有出现通知，检查 Windows「设置 → 系统 → 通知」里 `DeepSeek Harness` 是否被关闭，以及专注助手是否在运行。

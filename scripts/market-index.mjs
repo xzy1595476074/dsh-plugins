@@ -53,6 +53,14 @@ const PLUGINS = [
       zh: '隐藏某一轮对话，随时恢复。只影响显示，会话日志和模型上下文不变。',
     },
   },
+  {
+    dir: 'subagent-board',
+    title: { en: 'Subagent board', zh: '子智能体面板' },
+    description: {
+      en: 'Rebuilt subagent panel in the session header: running agents first, finished ones behind a second layer, and a color per state.',
+      zh: '重排会话头部的子智能体浮层：运行中的排在最前，已结束的收进第二层，状态用颜色区分。',
+    },
+  },
 ]
 
 function headCommit () {
