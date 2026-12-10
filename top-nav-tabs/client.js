@@ -37,7 +37,7 @@ window.__ModuleLoader__.load({
     };
 
     const CSS = `
-      .dnt-root { display: flex; align-items: center; gap: 6px; height: 26px; min-width: 0; max-width: min(70vw, 1100px); font-size: 12px; color: var(--dsw-alias-label-secondary); }
+      .dnt-root { display: flex; align-items: center; gap: 6px; height: 26px; min-width: 0; max-width: min(66vw, calc(100vw - 460px)); font-size: 12px; color: var(--dsw-alias-label-secondary); }
       .dnt-icon { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; flex: none; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
       .dnt-icon:hover { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
       .dnt-icon:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: -2px; }
@@ -67,6 +67,9 @@ window.__ModuleLoader__.load({
       .dnt-corner[data-active] { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
       /* The active session tab states which session is open, so the header title is redundant. */
       div:has(> [data-conversation-header-corner]) > div > nav { display: none; }
+      /* Mode / subagents / jobs sit at the right edge instead of queueing behind the tabs. */
+      div:has(> [data-conversation-header-corner]) > div:first-child { mask-image: none; }
+      div:has(> [data-conversation-header-corner]) > div:first-child > div:last-child { margin-left: auto; }
       /* The View tabs move out of the header row; the corner control owns Trajectory. */
       div:has(> [data-conversation-tabs]) { display: none; }
       header:has([data-conversation-tabs]) { min-height: 0; padding-bottom: 10px; }
