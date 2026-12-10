@@ -36,11 +36,11 @@
       "versions": [
         {
           "version": "0.2.0",
-          "publishTimestamp": 1796878965,
+          "publishTimestamp": 1796885338,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "b5dce10a8f57f7ba3c45d465afc2f5dbc4ff0ada",
+            "commit": "2bf95f2fef3e36d7b641a30168a1a478190171c0",
             "path": "dsh-cursor-projects"
           },
           "engines": {}
@@ -73,11 +73,11 @@
       "versions": [
         {
           "version": "1.3.0",
-          "publishTimestamp": 1796878965,
+          "publishTimestamp": 1796885338,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "b5dce10a8f57f7ba3c45d465afc2f5dbc4ff0ada",
+            "commit": "2bf95f2fef3e36d7b641a30168a1a478190171c0",
             "path": "turn-finish-notifier"
           },
           "engines": {}
@@ -110,11 +110,11 @@
       "versions": [
         {
           "version": "1.1.3",
-          "publishTimestamp": 1796878965,
+          "publishTimestamp": 1796885338,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "b5dce10a8f57f7ba3c45d465afc2f5dbc4ff0ada",
+            "commit": "2bf95f2fef3e36d7b641a30168a1a478190171c0",
             "path": "provider-usage-widget"
           },
           "engines": {
@@ -149,11 +149,11 @@
       "versions": [
         {
           "version": "1.1.0",
-          "publishTimestamp": 1796878965,
+          "publishTimestamp": 1796885338,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "b5dce10a8f57f7ba3c45d465afc2f5dbc4ff0ada",
+            "commit": "2bf95f2fef3e36d7b641a30168a1a478190171c0",
             "path": "turn-visibility"
           },
           "engines": {}
@@ -186,12 +186,49 @@
       "versions": [
         {
           "version": "1.0.1",
-          "publishTimestamp": 1796878965,
+          "publishTimestamp": 1796885338,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "b5dce10a8f57f7ba3c45d465afc2f5dbc4ff0ada",
+            "commit": "2bf95f2fef3e36d7b641a30168a1a478190171c0",
             "path": "subagent-board"
+          },
+          "engines": {}
+        }
+      ]
+    },
+    {
+      "name": "@local/top-nav-tabs",
+      "title": {
+        "en": "Top navigation tabs",
+        "zh": "顶部页签导航"
+      },
+      "description": {
+        "en": "One tab row in the conversation header: a workspace picker, the workspace session tabs, and the panel entries as tabs.",
+        "zh": "把工作区下拉、当前工作区的会话页签、插件与自动化等页面入口收进会话标题栏的一行页签。"
+      },
+      "icon": "https://raw.githubusercontent.com/xzy1595476074/dsh-plugins/main/top-nav-tabs/icon.svg",
+      "author": "xzy1595476074",
+      "repository": {
+        "url": "https://github.com/xzy1595476074/dsh-plugins",
+        "directory": "top-nav-tabs"
+      },
+      "metadata": {
+        "keywords": [
+          "dsh",
+          "deepseek-harness",
+          "top-nav-tabs"
+        ]
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "publishTimestamp": 1796885338,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/xzy1595476074/dsh-plugins",
+            "commit": "2bf95f2fef3e36d7b641a30168a1a478190171c0",
+            "path": "top-nav-tabs"
           },
           "engines": {}
         }
