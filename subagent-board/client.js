@@ -28,10 +28,12 @@ window.__ModuleLoader__.load({
         'panel.emptyFinished': '还没有已结束的子智能体',
         'progress.running': '进行中 {count}',
         'progress.completed': '已完成 {count}',
+        'progress.aborted': '已停止 {count}',
         'progress.failed': '异常 {count}',
         'progress.idle': '未运行 {count}',
         'status.running': '进行中',
         'status.completed': '已完成',
+        'status.aborted': '已停止',
         'status.failed': '异常结束',
         'status.idle': '未运行',
         'status.external': '外部执行',
@@ -47,6 +49,10 @@ window.__ModuleLoader__.load({
         'duration.ms': '{minutes} 分 {seconds} 秒',
         'duration.s': '{seconds} 秒',
         'open': '打开会话',
+        'menu.open': '进入对话',
+        'menu.children': '子智能体 {count}',
+        'menu.inactive': '不活跃 {count}',
+        'menu.aria': '{label} 的操作',
         'expand': '展开 {label}',
         'collapse': '收起 {label}',
         'retry': '重试',
@@ -67,11 +73,13 @@ window.__ModuleLoader__.load({
         'panel.emptyFinished': 'No subagent has finished yet',
         'progress.running': '{count} running',
         'progress.completed': '{count} completed',
+        'progress.aborted': '{count} stopped',
         'progress.failed': '{count} failed',
         'progress.idle': '{count} idle',
         'status.running': 'Running',
         'status.completed': 'Completed',
-        'status.failed': 'Ended with an error',
+        'status.aborted': 'Stopped',
+        'status.failed': 'Failed',
         'status.idle': 'Idle',
         'status.external': 'External run',
         'mode.oneShot': 'One-shot',
@@ -86,6 +94,10 @@ window.__ModuleLoader__.load({
         'duration.ms': '{minutes}m {seconds}s',
         'duration.s': '{seconds}s',
         'open': 'Open conversation',
+        'menu.open': 'Open conversation',
+        'menu.children': 'Subagents {count}',
+        'menu.inactive': 'Inactive {count}',
+        'menu.aria': 'Actions for {label}',
         'expand': 'Expand {label}',
         'collapse': 'Collapse {label}',
         'retry': 'Retry',
@@ -136,6 +148,12 @@ window.__ModuleLoader__.load({
 .sbb-footer-text{flex:1 1 auto;min-width:0}
 .sbb-footer:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 .sbb-footer:focus-visible{outline:none;background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-submenu{position:fixed;z-index:1001;display:flex;flex-direction:column;min-width:168px;padding:4px;background:var(--dsw-alias-bg-overlay);border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md,10px);box-shadow:var(--dsw-elevation-prominent,0 8px 24px rgba(0,0,0,.16))}
+.sbb-submenu-item{display:flex;align-items:center;width:100%;padding:6px 8px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:17px;text-align:left;cursor:pointer;white-space:nowrap}
+.sbb-submenu-item:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-submenu-item:focus-visible{outline:none;background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-submenu-item-disabled,.sbb-submenu-item[disabled]{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:default;opacity:.6}
+.sbb-submenu-item-disabled:hover,.sbb-submenu-item[disabled]:hover{background:transparent}
 .sbb-error{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;font-size:11px;line-height:16px;color:var(--dsw-alias-state-error-primary)}
 .sbb-error button{padding:3px 6px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:inherit;font:inherit;cursor:pointer}
 .sbb-error button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
@@ -179,8 +197,9 @@ window.__ModuleLoader__.load({
     const STATE_COLOR = {
       running: 'var(--dsw-alias-state-success-primary)',
       completed: 'var(--dsw-alias-state-idle-primary)',
+      aborted: 'var(--dsw-alias-state-warn-primary)',
       failed: 'var(--dsw-alias-state-error-primary)',
-      idle: 'var(--dsw-alias-state-warn-primary)',
+      idle: 'var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary))',
       external: 'var(--dsw-alias-state-idle-primary)',
     }
 
@@ -216,7 +235,11 @@ window.__ModuleLoader__.load({
       if (runningNow === true) return 'running'
       const timing = summary?.projectionValues?.subagentTiming
       if (timing?.lastTurnCompleted === true) return 'completed'
-      if (timing?.lastTurnCompleted === false) return 'failed'
+      if (timing?.lastTurnCompleted === false) {
+        // Only a real error is red; an interrupted or refused run stays amber.
+        const kind = summary?.projectionValues?.subagentBoardOutcome?.kind
+        return kind === 'error' ? 'failed' : 'aborted'
+      }
       return 'idle'
     }
 
@@ -311,9 +334,33 @@ window.__ModuleLoader__.load({
 
     function Row(props) {
       const {
-        entry, level, filter, summaries, catalogs, expanded, now,
+        entry, level, summaries, catalogs, expanded, now,
         onToggle, onOpen, t,
       } = props
+      const [menuAt, setMenuAt] = React.useState(null)
+      const rowRef = React.useRef(null)
+      const submenuRef = React.useRef(null)
+
+      React.useEffect(() => {
+        if (menuAt === null) return undefined
+        const close = event => {
+          if (event.target instanceof Node
+            && !submenuRef.current?.contains(event.target)
+            && !rowRef.current?.contains(event.target)) {
+            setMenuAt(null)
+          }
+        }
+        const dismiss = event => {
+          if (event.key === 'Escape') setMenuAt(null)
+        }
+        document.addEventListener('pointerdown', close)
+        document.addEventListener('keydown', dismiss)
+        return () => {
+          document.removeEventListener('pointerdown', close)
+          document.removeEventListener('keydown', dismiss)
+        }
+      }, [menuAt])
+
       const summary = summaries[entry.id]
       const status = entry.status
       const titled = titleOf(entry, summary)
@@ -324,37 +371,75 @@ window.__ModuleLoader__.load({
       secondaryParts.push(statusLabel(status, t))
       const tokens = tokenTotal(summary?.projectionValues?.tokenUsage)
       const ms = durationOf(summary, status === 'running', now)
-      const childCatalog = catalogs[entry.id]
-      const childEntries = (childCatalog?.entries ?? []).filter(item => filter === 'running'
-        ? item.status === 'running'
-        : item.status !== 'running')
+      const childEntries = catalogs[entry.id]?.entries ?? []
+      const activeChildren = childEntries.filter(item => item.status === 'running')
+      const doneChildren = childEntries.filter(item => item.status !== 'running')
+      const mode = expanded.get(entry.id)
+      const shownChildren = mode === 'settled' ? doneChildren : activeChildren
       const canExpand = entry.mode !== 'external' && childEntries.length > 0
-      const isExpanded = canExpand && expanded.has(entry.id)
+      const isExpanded = canExpand && mode !== undefined
       const external = entry.mode === 'external'
       const disabled = external
       const label = primary
-      const toggle = event => {
-        event.preventDefault()
-        event.stopPropagation()
-        onToggle(entry.id)
-      }
       const open = () => {
         if (disabled) return
+        setMenuAt(null)
         onOpen({ parentSessionId: props.parentSessionId, childSessionId: entry.id, mode: entry.mode })
       }
+      const openMenu = event => {
+        event.preventDefault()
+        event.stopPropagation()
+        if (disabled) return
+        const rect = rowRef.current?.getBoundingClientRect()
+        setMenuAt(rect === undefined || rect === null
+          ? { left: 120, top: 160 }
+          : { left: Math.max(16, Math.min(rect.left + 16, window.innerWidth - 220)), top: rect.bottom + 4 })
+      }
+      const pick = nextMode => {
+        setMenuAt(null)
+        onToggle(entry.id, nextMode)
+      }
+      const submenu = menuAt === null ? null : createPortal(
+        h('div', {
+          ref: submenuRef,
+          className: 'sbb-submenu',
+          role: 'menu',
+          'aria-label': t('menu.aria', { label }),
+          style: { left: menuAt.left, top: menuAt.top },
+          onClick: event => { event.stopPropagation() },
+        },
+        h('button', { type: 'button', role: 'menuitem', className: 'sbb-submenu-item', onClick: open },
+          t('menu.open')),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          className: 'sbb-submenu-item' + (canExpand ? '' : ' sbb-submenu-item-disabled'),
+          disabled: !canExpand,
+          onClick: () => { if (canExpand) pick('running') },
+        }, t('menu.children', { count: activeChildren.length })),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          className: 'sbb-submenu-item' + (doneChildren.length > 0 ? '' : ' sbb-submenu-item-disabled'),
+          disabled: doneChildren.length === 0,
+          onClick: () => { if (doneChildren.length > 0) pick('settled') },
+        }, t('menu.inactive', { count: doneChildren.length }))),
+        document.body,
+      )
       return h('div', { className: 'sbb-node', style: level > 1 ? { marginLeft: 16 } : undefined },
         h('div', {
+          ref: rowRef,
           className: 'sbb-row' + (disabled ? ' sbb-row-disabled' : ''),
           role: 'treeitem',
           tabIndex: disabled ? -1 : 0,
           'aria-level': level,
           'aria-disabled': disabled || undefined,
           'aria-expanded': canExpand ? isExpanded : undefined,
-          onClick: open,
+          onClick: openMenu,
           onKeyDown: event => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault()
-              open()
+              openMenu(event)
             }
           },
         },
@@ -364,7 +449,12 @@ window.__ModuleLoader__.load({
             tabIndex: -1,
             className: 'sbb-disclosure' + (isExpanded ? ' sbb-disclosure-open' : ''),
             'aria-label': t(isExpanded ? 'collapse' : 'expand', { label }),
-            onClick: toggle,
+            onClick: event => {
+              event.preventDefault()
+              event.stopPropagation()
+              setMenuAt(null)
+              onToggle(entry.id, mode === 'running' ? 'settled' : 'running')
+            },
           }, h(Chevron))
           : h('span', { className: 'sbb-disclosure-space' }),
         h('span', { className: 'sbb-dot-slot' }, h(Dot, { status })),
@@ -374,13 +464,13 @@ window.__ModuleLoader__.load({
         (tokens !== undefined || ms !== undefined) && h('span', { className: 'sbb-metrics' },
           tokens !== undefined && h('span', null, formatTokens(tokens, t)),
           ms !== undefined && h('span', null, formatDuration(ms, t)))),
+        submenu,
         isExpanded && h('div', null,
-          childEntries.map(child => h(Row, {
+          shownChildren.map(child => h(Row, {
             key: child.id,
             entry: child,
             parentSessionId: entry.id,
             level: level + 1,
-            filter,
             summaries,
             catalogs,
             expanded,
@@ -395,17 +485,20 @@ window.__ModuleLoader__.load({
     function progressText(entries, t) {
       let running = 0
       let completed = 0
+      let aborted = 0
       let failed = 0
       let idle = 0
       for (const entry of entries) {
         if (entry.status === 'running') running++
         else if (entry.status === 'completed') completed++
+        else if (entry.status === 'aborted') aborted++
         else if (entry.status === 'failed') failed++
         else if (entry.status !== 'external') idle++
       }
       return [
         running > 0 ? t('progress.running', { count: running }) : null,
         completed > 0 ? t('progress.completed', { count: completed }) : null,
+        aborted > 0 ? t('progress.aborted', { count: aborted }) : null,
         failed > 0 ? t('progress.failed', { count: failed }) : null,
         idle > 0 ? t('progress.idle', { count: idle }) : null,
       ].filter(value => value !== null).join('\u2002·\u2002')
@@ -422,7 +515,7 @@ window.__ModuleLoader__.load({
         : undefined
       const [open, setOpen] = React.useState(false)
       const [layer, setLayer] = React.useState('running')
-      const [expanded, setExpanded] = React.useState(() => new Set())
+      const [expanded, setExpanded] = React.useState(() => new Map())
       const [anchor, setAnchor] = React.useState(null)
       const triggerRef = React.useRef(null)
       const menuRef = React.useRef(null)
@@ -477,11 +570,11 @@ window.__ModuleLoader__.load({
 
       if (ownEntries.length === 0) return null
 
-      const onToggle = id => {
+      const onToggle = (id, nextMode) => {
         setExpanded(current => {
-          const next = new Set(current)
-          if (next.has(id)) next.delete(id)
-          else next.add(id)
+          const next = new Map(current)
+          if (next.get(id) === nextMode) next.delete(id)
+          else next.set(id, nextMode)
           return next
         })
         actions.refreshSession(id)
@@ -504,13 +597,12 @@ window.__ModuleLoader__.load({
         const top = rect === undefined ? 88 : rect.bottom + 6
         setAnchor({ left, top, width })
         setLayer('running')
-        setExpanded(new Set())
+        setExpanded(new Map())
         setOpen(true)
         actions.refreshSession(sessionId)
       }
 
       const visibleEntries = layer === 'running' ? runningEntries : settledEntries
-      const filter = layer
       const progress = progressText(entries, t)
 
       const menu = open && anchor !== null && createPortal(
@@ -527,7 +619,7 @@ window.__ModuleLoader__.load({
             type: 'button',
             className: 'sbb-head-button',
             'aria-label': t('panel.back'),
-            onClick: () => { setLayer('running'); setExpanded(new Set()) },
+            onClick: () => { setLayer('running'); setExpanded(new Map()) },
           }, h(Back)),
           h('h3', { className: 'sbb-title' }, layer === 'running' ? t('panel.title') : t('panel.finished')),
           progress !== '' && h('span', { className: 'sbb-progress' }, progress)),
@@ -539,7 +631,6 @@ window.__ModuleLoader__.load({
               entry,
               parentSessionId: sessionId,
               level: 1,
-              filter,
               summaries,
               catalogs,
               expanded,
@@ -554,7 +645,7 @@ window.__ModuleLoader__.load({
         layer === 'running' && settledEntries.length > 0 && h('button', {
           type: 'button',
           className: 'sbb-footer',
-          onClick: () => { setLayer('settled'); setExpanded(new Set()) },
+          onClick: () => { setLayer('settled'); setExpanded(new Map()) },
         }, h(Chevron), h('span', { className: 'sbb-footer-text' }, t('finished.button', { count: settledEntries.length })))),
         document.body,
       )
