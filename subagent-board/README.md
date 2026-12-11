@@ -1,7 +1,8 @@
 # subagent-board
 
-Session-header subagent entry rebuilt as a DSH Client bundle: a main agent › first level ›
-second level chain with the per-level count after it, finished subagents behind a second layer,
-and one color per state.
+Session-header subagent entry rebuilt as a DSH Client bundle: one agent chain
+(main agent › first level › second level …), a three-item menu on every level
+(open that conversation, its running children, its settled children), lists that
+grow one column per level, and one color per state.
 
 See [docs/DETAIL.md](docs/DETAIL.md) for behavior, mechanism, and limits.

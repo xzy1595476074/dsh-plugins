@@ -1,9 +1,9 @@
 {
   "name": "@local/subagent-board",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "private": true,
   "type": "module",
-  "description": "Subagent panel with running agents first, finished agents behind a second layer, and per-state colors.",
+  "description": "Session-header subagent chain with a per-level menu, active and settled lists, and per-state colors.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

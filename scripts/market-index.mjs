@@ -57,8 +57,8 @@ const PLUGINS = [
     dir: 'subagent-board',
     title: { en: 'Subagent board', zh: '子智能体面板' },
     description: {
-      en: 'Rebuilt subagent panel in the session header: running agents first, finished ones behind a second layer, and a color per state.',
-      zh: '重排会话头部的子智能体浮层：运行中的排在最前，已结束的收进第二层，状态用颜色区分。',
+      en: 'Agent chain in the session header: every level opens its own menu, running and settled subagents each get a column, and every state has its color.',
+      zh: '会话头部的智能体层级链：点任一级弹出自己的菜单，运行中与已结束的子智能体各自成列，状态用颜色区分。',
     },
   },
   {
