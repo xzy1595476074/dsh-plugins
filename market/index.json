@@ -36,11 +36,11 @@
       "versions": [
         {
           "version": "0.2.0",
-          "publishTimestamp": 1796955211,
+          "publishTimestamp": 1796955795,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "7cc8d59d24c779efaf03afb9fe6e3f240bd44336",
+            "commit": "c6ba9a108f1d889481a10826b0a5d223907a1e4a",
             "path": "dsh-cursor-projects"
           },
           "engines": {}
@@ -73,11 +73,11 @@
       "versions": [
         {
           "version": "1.3.0",
-          "publishTimestamp": 1796955211,
+          "publishTimestamp": 1796955795,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "7cc8d59d24c779efaf03afb9fe6e3f240bd44336",
+            "commit": "c6ba9a108f1d889481a10826b0a5d223907a1e4a",
             "path": "turn-finish-notifier"
           },
           "engines": {}
@@ -110,11 +110,11 @@
       "versions": [
         {
           "version": "1.1.3",
-          "publishTimestamp": 1796955211,
+          "publishTimestamp": 1796955795,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "7cc8d59d24c779efaf03afb9fe6e3f240bd44336",
+            "commit": "c6ba9a108f1d889481a10826b0a5d223907a1e4a",
             "path": "provider-usage-widget"
           },
           "engines": {
@@ -149,11 +149,11 @@
       "versions": [
         {
           "version": "1.1.0",
-          "publishTimestamp": 1796955211,
+          "publishTimestamp": 1796955795,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "7cc8d59d24c779efaf03afb9fe6e3f240bd44336",
+            "commit": "c6ba9a108f1d889481a10826b0a5d223907a1e4a",
             "path": "turn-visibility"
           },
           "engines": {}
@@ -186,11 +186,11 @@
       "versions": [
         {
           "version": "1.0.3",
-          "publishTimestamp": 1796955211,
+          "publishTimestamp": 1796955795,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "7cc8d59d24c779efaf03afb9fe6e3f240bd44336",
+            "commit": "c6ba9a108f1d889481a10826b0a5d223907a1e4a",
             "path": "subagent-board"
           },
           "engines": {}
@@ -223,11 +223,11 @@
       "versions": [
         {
           "version": "1.0.2",
-          "publishTimestamp": 1796955211,
+          "publishTimestamp": 1796955795,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "7cc8d59d24c779efaf03afb9fe6e3f240bd44336",
+            "commit": "c6ba9a108f1d889481a10826b0a5d223907a1e4a",
             "path": "top-nav-tabs"
           },
           "engines": {}
@@ -259,12 +259,12 @@
       },
       "versions": [
         {
-          "version": "1.0.0",
-          "publishTimestamp": 1796955211,
+          "version": "1.1.0",
+          "publishTimestamp": 1796955795,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "7cc8d59d24c779efaf03afb9fe6e3f240bd44336",
+            "commit": "c6ba9a108f1d889481a10826b0a5d223907a1e4a",
             "path": "release-button"
           },
           "engines": {}
