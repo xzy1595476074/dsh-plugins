@@ -42,6 +42,22 @@ window.__ModuleLoader__.load({
       'failedPublish': 'Publish stopped.',
       'refresh': 'Refresh',
       'hintEmpty': 'Change a plugin, then check again.',
+      'updatesTab': 'Updates',
+      'updatesTitle': 'Installed plugins vs the published index',
+      'updatesIntro': 'Each row compares the version installed in this profile with the newest one the published index lists. Install or update goes straight through the plugin manager; a directory install is replaced by the indexed commit.',
+      'refresh': 'Refresh',
+      'plugin': 'Plugin',
+      'installed': 'installed',
+      'online': 'index',
+      'notInstalled': 'not installed',
+      'install': 'Install',
+      'update': 'Update',
+      'confirmReplace': 'Replace the link?',
+      'current': 'up to date',
+      'selfBlocked': 'Update this one from the plugin page: replacing it would unload this panel.',
+      'updating': 'Working…',
+      'updatesFailed': 'Could not read the index.',
+      'linkWarning': 'This copy is a directory install. Updating replaces it with the indexed commit, so local edits stop tracking.',
     }
 
     const ZH = {
@@ -74,6 +90,22 @@ window.__ModuleLoader__.load({
       'failedPublish': '发布中断。',
       'refresh': '刷新',
       'hintEmpty': '改完插件后再检查一次。',
+      'updatesTab': '更新',
+      'updatesTitle': '已装插件与线上索引',
+      'updatesIntro': '逐行比较本机安装的版本与线上索引里的最新版本。安装和更新都直接走插件管理器；目录安装的副本会被替换成索引里的提交。',
+      'refresh': '刷新',
+      'plugin': '插件',
+      'installed': '已装',
+      'online': '线上',
+      'notInstalled': '未安装',
+      'install': '安装',
+      'update': '更新',
+      'confirmReplace': '替换目录安装？',
+      'current': '已是最新',
+      'selfBlocked': '这个要在插件页手动更新：替换它会把本面板一起卸载。',
+      'updating': '处理中…',
+      'updatesFailed': '读取索引失败。',
+      'linkWarning': '这个副本是目录安装。更新会替换成索引里的提交，本地改动就不再自动生效。',
     }
 
     const CSS = `
@@ -304,6 +336,98 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    function UpdatesPanel (props) {
+      const t = typeof props.t === 'function' ? props.t : key => key
+      const [rows, setRows] = React.useState(null)
+      const [error, setError] = React.useState('')
+      const [busy, setBusy] = React.useState('')
+      const [result, setResult] = React.useState({})
+      const [confirming, setConfirming] = React.useState('')
+
+      React.useEffect(() => {
+        void refresh()
+      }, [])
+
+      async function refresh () {
+        setError('')
+        const answer = await call('/api/release/updates')
+        if (answer.ok !== true) {
+          setError(answer.message ?? t('updatesFailed'))
+          return
+        }
+        setRows(answer.rows ?? [])
+      }
+
+      async function act (row) {
+        if (row.self === true || busy !== '') return
+        if (row.link === true && confirming !== row.name) {
+          setConfirming(row.name)
+          return
+        }
+        setConfirming('')
+        setBusy(row.name)
+        const answer = await call('/api/release/upgrade', { name: row.name })
+        setBusy('')
+        setResult(current => ({
+          ...current,
+          [row.name]: { ok: answer.ok === true, message: answer.message ?? '' },
+        }))
+        await refresh()
+      }
+
+      return h('section', { className: 'rb-root' }, [
+        h('style', { key: 'css' }, CSS),
+        h('div', { key: 'head', className: 'rb-head' }, [
+          h('h2', { key: 't' }, t('updatesTitle')),
+          h('p', { key: 'i' }, t('updatesIntro')),
+        ]),
+        h('div', { key: 'row', className: 'rb-row' }, [
+          h('button', { key: 'r', type: 'button', className: 'rb-btn', onClick: () => { void refresh() } }, t('refresh')),
+          error === '' ? null : h('span', { key: 'e', className: 'rb-hint rb-hint-bad' }, error),
+        ]),
+        rows === null
+          ? h('div', { key: 'loading', className: 'rb-hint' }, '…')
+          : h('div', { key: 'card', className: 'rb-card' }, [
+            h('table', { className: 'rb-table' }, [
+              h('thead', { key: 'h' }, h('tr', null, [
+                h('th', { key: 'p' }, t('plugin')),
+                h('th', { key: 'i' }, t('installed')),
+                h('th', { key: 'o' }, t('online')),
+                h('th', { key: 'a' }, ''),
+              ])),
+              h('tbody', { key: 'b' }, rows.map(row => {
+                const label = typeof row.title === 'string' ? row.title : row.name
+                const note = result[row.name]
+                const confirmingRow = confirming === row.name
+                const action = row.kind === 'current'
+                  ? h('span', { className: 'rb-hint rb-hint-ok' }, t('current'))
+                  : h('button', {
+                    type: 'button',
+                    className: `rb-btn${confirmingRow ? ' rb-btn-danger' : ''}`,
+                    disabled: row.self === true || busy !== '',
+                    title: row.self === true ? t('selfBlocked') : (row.link === true ? t('linkWarning') : ''),
+                    onClick: () => { void act(row) },
+                  }, busy === row.name
+                    ? t('updating')
+                    : (confirmingRow ? t('confirmReplace') : (row.kind === 'missing' ? t('install') : t('update'))))
+                return h('tr', { key: row.name }, [
+                  h('td', { key: 'p' }, h('div', null, h('code', null, row.name)), h('div', { className: 'rb-hint' }, label)),
+                  h('td', { key: 'i' }, row.installed ?? t('notInstalled')),
+                  h('td', { key: 'o' }, row.latest),
+                  h('td', { key: 'a' }, action),
+                  note === undefined
+                    ? null
+                    : h('td', { key: 'n', className: `rb-hint ${note.ok ? 'rb-hint-ok' : 'rb-hint-bad'}` }, note.message),
+                  confirmingRow && row.link === true
+                    ? h('td', { key: 'w', className: 'rb-hint' }, t('linkWarning'))
+                    : null,
+                ])
+              })),
+            ]),
+          ]),
+      ])
+    }
+
     return {
       inject: ['slots', 'locale'],
       apply (ctx) {
@@ -311,8 +435,14 @@ window.__ModuleLoader__.load({
         const locale = ctx.get('locale')
         if (locale !== undefined && locale !== null) {
           if (typeof locale.register === 'function') {
-            locale.register(NS, 'en', EN)
-            locale.register(NS, 'zh', ZH)
+            // A reload re-runs apply while the previous dictionary may still be
+            // registered; the locale service refuses a duplicate (ns, locale).
+            try {
+              locale.register(NS, 'en', EN)
+              locale.register(NS, 'zh', ZH)
+            } catch {
+              /* already registered by the previous instance */
+            }
           }
           if (typeof locale.bind === 'function') t = locale.bind(NS)
         }
@@ -323,6 +453,13 @@ window.__ModuleLoader__.load({
           label: () => t('tab'),
           locale: NS,
         }, ReleasePanel))
+        ctx.slots.inject('settings.plugins.tab', () => ctx.slots.register({
+          name: 'settings.plugins.tab',
+          id: 'release-updates',
+          order: 41,
+          label: () => t('updatesTab'),
+          locale: NS,
+        }, UpdatesPanel))
       },
     }
   },

@@ -28,6 +28,14 @@ const STATUS_ROUTE = '/api/release/status'
 const CHECK_ROUTE = '/api/release/check'
 const PUBLISH_ROUTE = '/api/release/publish'
 const PROGRESS_ROUTE = '/api/release/progress'
+const UPDATES_ROUTE = '/api/release/updates'
+const UPGRADE_ROUTE = '/api/release/upgrade'
+
+/** This package; it cannot update itself because the operation would unload its own routes. */
+const SELF_NAME = '@local/release-button'
+
+/** The published index, cached briefly so one page load reads it once. */
+let indexCache = { at: 0, value: null }
 
 /** Directories that never hold a plugin. */
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'market', 'scripts', 'tools', 'backup', 'dist', 'dsh-migration'])
@@ -426,6 +434,121 @@ async function runPublish (s, versions, message) {
   }
 }
 
+/** Compare two plain SemVer versions; a prerelease sorts before its release. */
+function compareVersions (left, right) {
+  const parse = (value) => {
+    const [core, pre] = String(value).split('-')
+    return { nums: core.split('.').map(part => Number.parseInt(part, 10) || 0), pre: pre ?? '' }
+  }
+  const a = parse(left)
+  const b = parse(right)
+  for (let index = 0; index < 3; index += 1) {
+    const x = a.nums[index] ?? 0
+    const y = b.nums[index] ?? 0
+    if (x !== y) return x > y ? 1 : -1
+  }
+  if (a.pre === b.pre) return 0
+  if (a.pre === '') return 1
+  if (b.pre === '') return -1
+  return a.pre > b.pre ? 1 : -1
+}
+
+/** The pnpm spec a market entry installs from, built the same way the market builds it. */
+function entrySpec (entry) {
+  const version = entry?.versions?.[0]
+  const source = version?.source
+  if (version === undefined || source === undefined) return undefined
+  if (source.type === 'npm') return `${entry.name}@${version.version}`
+  const url = source.url.endsWith('.git') ? source.url : `${source.url}.git`
+  return `git+${url}#${source.commit}${source.path === undefined ? '' : `&path:/${source.path}`}`
+}
+
+/** The published index, re-read at most once a minute. */
+async function readIndex (s) {
+  if (indexCache.value !== null && Date.now() - indexCache.at < 60000) return indexCache.value
+  const response = await fetch(`${s.indexUrl}?t=${Date.now()}`, { cache: 'no-store' })
+  if (!response.ok) throw new Error(`索引返回 HTTP ${response.status}`)
+  const value = await response.json()
+  indexCache = { at: Date.now(), value }
+  return value
+}
+
+/** Every plugin the index lists, joined with what this profile has installed. */
+async function readUpdates (s, ctx) {
+  const index = await readIndex(s)
+  const manager = ctx.get('pluginManager')
+  if (manager === undefined || manager === null) return { ok: false, message: '插件管理服务不可用' }
+  const bundles = await manager.listBundles()
+  const installed = new Map()
+  for (const bundle of bundles ?? []) installed.set(bundle.name, bundle)
+  const rows = []
+  for (const entry of index?.plugins ?? []) {
+    const latest = entry?.versions?.[0]
+    if (latest === undefined) continue
+    const local = installed.get(entry.name)
+    const localVersion = typeof local?.version === 'string' ? local.version : undefined
+    let kind = 'missing'
+    if (local !== undefined) kind = localVersion !== undefined && compareVersions(latest.version, localVersion) > 0 ? 'update' : 'current'
+    rows.push({
+      name: entry.name,
+      title: entry.title ?? entry.name,
+      latest: latest.version,
+      installed: localVersion,
+      source: typeof local?.source === 'string' ? local.source : undefined,
+      link: typeof local?.source === 'string' && local.source.startsWith('link:'),
+      kind,
+      spec: entrySpec(entry),
+      self: entry.name === SELF_NAME,
+    })
+  }
+  return { ok: true, rows }
+}
+
+/** Install one plugin from the published index, replacing whatever copy this profile holds. */
+async function upgradeOne (s, ctx, name) {
+  const manager = ctx.get('pluginManager')
+  if (manager === undefined || manager === null) return { ok: false, message: '插件管理服务不可用' }
+  if (name === SELF_NAME) {
+    return { ok: false, message: '不能在这里更新自己：更新会卸载本插件，页面上的进度会断掉。请在插件页手动处理。' }
+  }
+  const index = await readIndex(s)
+  const entry = (index?.plugins ?? []).find(item => item.name === name)
+  if (entry === undefined) return { ok: false, message: '线上索引里没有这个插件' }
+  const latest = entry.versions?.[0]
+  const spec = entrySpec(entry)
+  if (latest === undefined || spec === undefined) return { ok: false, message: '索引条目缺少安装信息' }
+  const bundles = await manager.listBundles()
+  const local = (bundles ?? []).find(item => item.name === name)
+  if (local !== undefined && typeof local.version === 'string' && compareVersions(latest.version, local.version) <= 0) {
+    return { ok: true, status: 'current', message: `已经是 ${local.version}` }
+  }
+  // A Git copy updates in place; a directory link or a registry copy is removed and reinstalled.
+  if (local?.update === 'git') {
+    const result = await manager.updateBundle(name, latest.version, { spec })
+    const ok = result?.result?.application === 'applied'
+    return {
+      ok,
+      status: 'updated',
+      message: ok ? `已更新到 ${latest.version}` : (result?.result?.error?.diagnostic ?? '更新失败'),
+      detail: result,
+    }
+  }
+  if (local !== undefined) {
+    const removed = await manager.removeBundle(name)
+    if (removed?.application === 'failed') {
+      return { ok: false, status: 'remove-failed', message: removed?.error?.diagnostic ?? '卸载旧版本失败', detail: removed }
+    }
+  }
+  const installed = await manager.installBundle(spec, { expected: { name, version: latest.version } })
+  const ok = installed?.application === 'applied'
+  return {
+    ok,
+    status: 'installed',
+    message: ok ? `已安装 ${latest.version}` : (installed?.error?.diagnostic ?? '安装失败'),
+    detail: installed,
+  }
+}
+
 function json (body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -488,6 +611,38 @@ function mountRoutes (ctx, config) {
       requestBody: 'buffered',
       fetch: async () => json({ ok: true, progress }),
     }), 'release: progress route')
+    child.effect(() => connection.fetch.register({
+      path: UPDATES_ROUTE,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async () => {
+        try {
+          return json(await readUpdates(s, ctx))
+        } catch (error) {
+          return json({ ok: false, message: error instanceof Error ? error.message : String(error) }, 500)
+        }
+      },
+    }), 'release: updates route')
+    child.effect(() => connection.fetch.register({
+      path: UPGRADE_ROUTE,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        let body = {}
+        try {
+          body = await request.json()
+        } catch {
+          body = {}
+        }
+        const name = typeof body?.name === 'string' ? body.name : ''
+        if (name === '') return json({ ok: false, message: '缺少插件名' }, 400)
+        try {
+          return json(await upgradeOne(s, ctx, name))
+        } catch (error) {
+          return json({ ok: false, message: error instanceof Error ? error.message : String(error) }, 500)
+        }
+      },
+    }), 'release: upgrade route')
   })
 }
 
