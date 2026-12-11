@@ -9,9 +9,9 @@
  * Nothing here knows about the UI; the routes are plain JSON over the connection fetch seam.
  */
 import { execFile } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 
 const DEFAULTS = {
   repoPath: 'F:\\Downloads\\dsh-work',
@@ -504,6 +504,64 @@ async function readUpdates (s, ctx) {
   return { ok: true, rows }
 }
 
+/** Copy back every file the replacement removed from the source directory. */
+function restoreMissing (backup, target) {
+  let restored = 0
+  const walk = (dir, relative) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const from = join(dir, entry.name)
+      const to = join(target, relative, entry.name)
+      if (entry.isDirectory()) {
+        if (!existsSync(to)) mkdirSync(to, { recursive: true })
+        walk(from, join(relative, entry.name))
+      } else if (!existsSync(to)) {
+        mkdirSync(dirname(to), { recursive: true })
+        copyFileSync(from, to)
+        restored += 1
+      }
+    }
+  }
+  if (existsSync(backup)) {
+    if (!existsSync(target)) mkdirSync(target, { recursive: true })
+    walk(backup, '')
+  }
+  return restored
+}
+
+/**
+ * Replace a directory copy with the indexed one while keeping its source directory whole.
+ * The profile entry is a junction, so the package manager follows it when replacing the entry;
+ * the source is copied aside first and every file it removed is put back afterwards.
+ */
+async function replaceLinkedCopy (manager, name, sourcePath, spec, version) {
+  const backupRoot = mkdtempSync(join(tmpdir(), 'release-link-'))
+  const backup = join(backupRoot, 'source')
+  let backedUp = false
+  try {
+    if (existsSync(sourcePath)) {
+      cpSync(sourcePath, backup, { recursive: true })
+      backedUp = true
+    }
+    const removed = await manager.removeBundle(name)
+    if (removed?.application === 'failed') {
+      return { ok: false, status: 'remove-failed', message: removed?.error?.diagnostic ?? '卸载旧版本失败', detail: removed }
+    }
+    const installed = await manager.installBundle(spec, { expected: { name, version } })
+    const ok = installed?.application === 'applied'
+    const restored = backedUp ? restoreMissing(backup, sourcePath) : 0
+    return {
+      ok,
+      status: 'installed',
+      message: ok
+        ? `已安装 ${version}；${restored > 0 ? `源目录补回 ${restored} 个文件` : '源目录未受影响'}`
+        : (installed?.error?.diagnostic ?? '安装失败'),
+      detail: { installed, restored },
+    }
+  } finally {
+    rmSync(backupRoot, { recursive: true, force: true })
+  }
+}
+
 /** Install one plugin from the published index, replacing whatever copy this profile holds. */
 async function upgradeOne (s, ctx, name) {
   const manager = ctx.get('pluginManager')
@@ -522,15 +580,12 @@ async function upgradeOne (s, ctx, name) {
   if (local !== undefined && typeof local.version === 'string' && compareVersions(latest.version, local.version) <= 0) {
     return { ok: true, status: 'current', message: `已经是 ${local.version}` }
   }
-  // A directory copy cannot be replaced safely: the profile entry is a junction, and letting
-  // package management replace it empties the directory it points at (observed on 2026-12-11).
+  // A directory copy cannot be replaced without touching its source: the profile entry is a
+  // junction, and package management follows it when it replaces the entry. Copy the source
+  // aside first, then put back whatever the replacement removed.
   const localSource = typeof local?.source === 'string' ? local.source : ''
   if (localSource.startsWith('link:')) {
-    return {
-      ok: false,
-      status: 'link-copy',
-      message: '这是目录安装的副本。替换它会清空它指向的源目录（已实测），所以这里不提供一键替换；请先备份该目录，再到插件页手动卸载后从索引安装。',
-    }
+    return replaceLinkedCopy(manager, name, localSource.slice('link:'.length), spec, latest.version)
   }
   // A Git copy updates in place; a registry copy is removed and reinstalled.
   if (local?.update === 'git') {
@@ -660,3 +715,6 @@ function mountRoutes (ctx, config) {
 export function apply (ctx, config) {
   mountRoutes(ctx, config)
 }
+
+/** Test seam for tools/release-button-safe-update.mjs: the replacement helpers, nothing else. */
+export const __test = { replaceLinkedCopy, restoreMissing }
