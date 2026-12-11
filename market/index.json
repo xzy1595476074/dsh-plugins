@@ -36,11 +36,11 @@
       "versions": [
         {
           "version": "0.2.0",
-          "publishTimestamp": 1796954013,
+          "publishTimestamp": 1796954915,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "0915c1c42578abc47520d68ff298cb7c64621314",
+            "commit": "f83c4daa8296081cc5c64af10377e3b5bd046862",
             "path": "dsh-cursor-projects"
           },
           "engines": {}
@@ -73,11 +73,11 @@
       "versions": [
         {
           "version": "1.3.0",
-          "publishTimestamp": 1796954013,
+          "publishTimestamp": 1796954915,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "0915c1c42578abc47520d68ff298cb7c64621314",
+            "commit": "f83c4daa8296081cc5c64af10377e3b5bd046862",
             "path": "turn-finish-notifier"
           },
           "engines": {}
@@ -110,11 +110,11 @@
       "versions": [
         {
           "version": "1.1.3",
-          "publishTimestamp": 1796954013,
+          "publishTimestamp": 1796954915,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "0915c1c42578abc47520d68ff298cb7c64621314",
+            "commit": "f83c4daa8296081cc5c64af10377e3b5bd046862",
             "path": "provider-usage-widget"
           },
           "engines": {
@@ -149,11 +149,11 @@
       "versions": [
         {
           "version": "1.1.0",
-          "publishTimestamp": 1796954013,
+          "publishTimestamp": 1796954915,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "0915c1c42578abc47520d68ff298cb7c64621314",
+            "commit": "f83c4daa8296081cc5c64af10377e3b5bd046862",
             "path": "turn-visibility"
           },
           "engines": {}
@@ -186,11 +186,11 @@
       "versions": [
         {
           "version": "1.0.2",
-          "publishTimestamp": 1796954013,
+          "publishTimestamp": 1796954915,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "0915c1c42578abc47520d68ff298cb7c64621314",
+            "commit": "f83c4daa8296081cc5c64af10377e3b5bd046862",
             "path": "subagent-board"
           },
           "engines": {}
@@ -223,12 +223,49 @@
       "versions": [
         {
           "version": "1.0.2",
-          "publishTimestamp": 1796954013,
+          "publishTimestamp": 1796954915,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "0915c1c42578abc47520d68ff298cb7c64621314",
+            "commit": "f83c4daa8296081cc5c64af10377e3b5bd046862",
             "path": "top-nav-tabs"
+          },
+          "engines": {}
+        }
+      ]
+    },
+    {
+      "name": "@local/release-button",
+      "title": {
+        "en": "Release button",
+        "zh": "一键发布"
+      },
+      "description": {
+        "en": "A Release tab in the Plugins section: check the work tree, type the versions, then commit, push, rebuild the market index and wait until it is live.",
+        "zh": "插件页里多一个「发布」页签：检查工作区、手填版本号，然后提交、推送、重建索引并等线上生效。"
+      },
+      "icon": "https://raw.githubusercontent.com/xzy1595476074/dsh-plugins/main/release-button/icon.svg",
+      "author": "xzy1595476074",
+      "repository": {
+        "url": "https://github.com/xzy1595476074/dsh-plugins",
+        "directory": "release-button"
+      },
+      "metadata": {
+        "keywords": [
+          "dsh",
+          "deepseek-harness",
+          "release-button"
+        ]
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "publishTimestamp": 1796954915,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/xzy1595476074/dsh-plugins",
+            "commit": "f83c4daa8296081cc5c64af10377e3b5bd046862",
+            "path": "release-button"
           },
           "engines": {}
         }
