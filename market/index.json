@@ -36,11 +36,11 @@
       "versions": [
         {
           "version": "0.2.0",
-          "publishTimestamp": 1796978166,
+          "publishTimestamp": 1796980761,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "08b32f5b2a19326e29e2b5759ab4d45be2b90732",
+            "commit": "7a53793bdf4dca1e741d4f74bd459728abcd39c6",
             "path": "dsh-cursor-projects"
           },
           "engines": {}
@@ -73,11 +73,11 @@
       "versions": [
         {
           "version": "1.3.0",
-          "publishTimestamp": 1796978166,
+          "publishTimestamp": 1796980761,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "08b32f5b2a19326e29e2b5759ab4d45be2b90732",
+            "commit": "7a53793bdf4dca1e741d4f74bd459728abcd39c6",
             "path": "turn-finish-notifier"
           },
           "engines": {}
@@ -110,11 +110,11 @@
       "versions": [
         {
           "version": "1.1.3",
-          "publishTimestamp": 1796978166,
+          "publishTimestamp": 1796980761,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "08b32f5b2a19326e29e2b5759ab4d45be2b90732",
+            "commit": "7a53793bdf4dca1e741d4f74bd459728abcd39c6",
             "path": "provider-usage-widget"
           },
           "engines": {
@@ -149,11 +149,11 @@
       "versions": [
         {
           "version": "1.1.0",
-          "publishTimestamp": 1796978166,
+          "publishTimestamp": 1796980761,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "08b32f5b2a19326e29e2b5759ab4d45be2b90732",
+            "commit": "7a53793bdf4dca1e741d4f74bd459728abcd39c6",
             "path": "turn-visibility"
           },
           "engines": {}
@@ -167,8 +167,8 @@
         "zh": "子智能体面板"
       },
       "description": {
-        "en": "Rebuilt subagent panel in the session header: running agents first, finished ones behind a second layer, and a color per state.",
-        "zh": "重排会话头部的子智能体浮层：运行中的排在最前，已结束的收进第二层，状态用颜色区分。"
+        "en": "Agent chain in the session header: every level opens its own menu, running and settled subagents each get a column, and every state has its color.",
+        "zh": "会话头部的智能体层级链：点任一级弹出自己的菜单，运行中与已结束的子智能体各自成列，状态用颜色区分。"
       },
       "icon": "https://raw.githubusercontent.com/xzy1595476074/dsh-plugins/main/subagent-board/icon.svg",
       "author": "xzy1595476074",
@@ -185,12 +185,12 @@
       },
       "versions": [
         {
-          "version": "1.0.5",
-          "publishTimestamp": 1796978166,
+          "version": "1.0.6",
+          "publishTimestamp": 1796980761,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "08b32f5b2a19326e29e2b5759ab4d45be2b90732",
+            "commit": "7a53793bdf4dca1e741d4f74bd459728abcd39c6",
             "path": "subagent-board"
           },
           "engines": {}
@@ -223,11 +223,11 @@
       "versions": [
         {
           "version": "1.0.2",
-          "publishTimestamp": 1796978166,
+          "publishTimestamp": 1796980761,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "08b32f5b2a19326e29e2b5759ab4d45be2b90732",
+            "commit": "7a53793bdf4dca1e741d4f74bd459728abcd39c6",
             "path": "top-nav-tabs"
           },
           "engines": {}
@@ -260,11 +260,11 @@
       "versions": [
         {
           "version": "1.1.2",
-          "publishTimestamp": 1796978166,
+          "publishTimestamp": 1796980761,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "08b32f5b2a19326e29e2b5759ab4d45be2b90732",
+            "commit": "7a53793bdf4dca1e741d4f74bd459728abcd39c6",
             "path": "release-button"
           },
           "engines": {}
