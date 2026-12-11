@@ -1,6 +1,6 @@
 {
   "name": "@local/subagent-board",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "description": "Subagent panel with running agents first, finished agents behind a second layer, and per-state colors.",

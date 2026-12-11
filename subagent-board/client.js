@@ -51,6 +51,7 @@ window.__ModuleLoader__.load({
         'collapse': '收起 {label}',
         'retry': '重试',
         'load.error': '读取子智能体目录失败',
+        'lineage.aria': '智能体层级',
       },
       en: {
         'count': '{count} subagents',
@@ -84,6 +85,7 @@ window.__ModuleLoader__.load({
         'collapse': 'Collapse {label}',
         'retry': 'Retry',
         'load.error': 'Failed to read the subagent catalog',
+        'lineage.aria': 'Agent hierarchy',
       },
     }
 
@@ -127,6 +129,16 @@ window.__ModuleLoader__.load({
 .sbb-error{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;font-size:11px;line-height:16px;color:var(--dsw-alias-state-error-primary)}
 .sbb-error button{padding:3px 6px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:inherit;font:inherit;cursor:pointer}
 .sbb-error button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-crumb{display:inline-flex;align-items:center;gap:1px;min-width:0;max-width:min(420px,40vw);font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);overflow:hidden}
+.sbb-crumb-sep{flex:none;padding:0 1px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));opacity:.75}
+.sbb-crumb-gap{flex:none;padding:1px 3px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}
+.sbb-crumb-item{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;max-width:150px;padding:1px 4px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.sbb-crumb-dot{flex:none;width:6px;height:6px;border-radius:50%}
+.sbb-crumb-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbb-crumb-item:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-crumb-item:focus-visible{outline:none;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-crumb-item[aria-current=page]{color:var(--dsw-alias-label-primary);font-weight:500;cursor:default}
+.sbb-crumb-item[disabled]:hover{background:transparent;color:var(--dsw-alias-label-primary)}
 `
 
     const STATE_COLOR = {
@@ -509,6 +521,85 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** Whether any running session sits below `id` in the subagent tree. */
+    function hasRunningDescendant(id, summaries) {
+      if (summaries === undefined || summaries === null) return false
+      for (const key of Object.keys(summaries)) {
+        const summary = summaries[key]
+        if (summary?.running !== true) continue
+        let cursor = summary.parentId
+        let guard = 0
+        while (typeof cursor === 'string' && cursor !== '' && guard < 64) {
+          if (cursor === id) return true
+          const parent = summaries[cursor]
+          if (parent?.origin !== 'subagent') break
+          cursor = parent.parentId
+          guard++
+        }
+      }
+      return false
+    }
+
+    /**
+     * Ancestor breadcrumb for a subagent session: root › … › current.
+     * Every segment except the current one opens that session, and a segment
+     * shows a running dot while any subagent below it is still working.
+     */
+    function createLineage(actions) {
+      return function Lineage(props) {
+        const t = typeof props.t === 'function' ? props.t : (key) => key
+        const sessionId = props.sessionId
+        const summaries = typeof props.useSessions === 'function'
+          ? props.useSessions(state => state.byId)
+          : undefined
+        const model = React.useMemo(() => {
+          const chain = []
+          const guard = new Set()
+          let cursor = sessionId
+          while (typeof cursor === 'string' && cursor !== '' && !guard.has(cursor)) {
+            guard.add(cursor)
+            const summary = summaries?.[cursor]
+            chain.unshift({ id: cursor, title: summary?.title ?? cursor })
+            if (summary?.origin !== 'subagent'
+              || typeof summary.parentId !== 'string'
+              || summary.parentId === '') break
+            cursor = summary.parentId
+          }
+          const busy = {}
+          for (const node of chain) busy[node.id] = hasRunningDescendant(node.id, summaries)
+          return { chain, busy }
+        }, [summaries, sessionId])
+        if (model.chain.length <= 1) return null
+        const limit = 4
+        const shown = model.chain.length > limit
+          ? [model.chain[0], null, ...model.chain.slice(-2)]
+          : model.chain
+        return h('nav', { className: 'sbb-crumb', 'aria-label': t('lineage.aria') },
+          shown.map((node, index) => {
+            const separator = index === 0
+              ? null
+              : h('span', { className: 'sbb-crumb-sep', 'aria-hidden': true }, '\u203A')
+            const body = node === null
+              ? h('span', { className: 'sbb-crumb-gap' }, '\u2026')
+              : h('button', {
+                type: 'button',
+                className: 'sbb-crumb-item',
+                'aria-current': node.id === sessionId ? 'page' : undefined,
+                title: node.title,
+                disabled: node.id === sessionId,
+                onClick: () => { actions.openSession(node.id) },
+              },
+              model.busy[node.id] === true && h('span', {
+                className: 'sbb-crumb-dot',
+                style: { background: STATE_COLOR.running },
+                'aria-hidden': true,
+              }),
+              h('span', { className: 'sbb-crumb-text' }, node.title))
+            return h(React.Fragment, { key: node === null ? 'gap' : node.id }, separator, body)
+          }))
+      }
+    }
+
     return {
       // The page provides these services; declaring them makes activation wait
       // for them instead of reaching an undefined handle at click time.
@@ -561,6 +652,18 @@ window.__ModuleLoader__.load({
           console.error('[subagent-board] failed to refresh the subagent catalog:', error)
         }
       }
+      const openSessionById = id => {
+        const workspace = serviceOf('uiWorkspace')
+        if (workspace === undefined || workspace === null || typeof workspace.openSession !== 'function') {
+          console.error('[subagent-board] the navigation service is unavailable', id)
+          return
+        }
+        try {
+          workspace.openSession(id)
+        } catch (error) {
+          console.error('[subagent-board] failed to open the session:', error)
+        }
+      }
       const Board = createBoard({ openChildSession, refreshSession })
       ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
         name: 'conversation.session.header.actions',
@@ -568,6 +671,14 @@ window.__ModuleLoader__.load({
         order: 10,
         locale: NS,
       }, Board))
+      const Lineage = createLineage({ openSession: openSessionById })
+      ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+        name: 'conversation.session.header.utilities',
+        id: 'subagent-lineage',
+        // Left of the leading utilities (-10): the breadcrumb starts this row.
+        order: -20,
+        locale: NS,
+      }, Lineage))
       },
     }
   },
