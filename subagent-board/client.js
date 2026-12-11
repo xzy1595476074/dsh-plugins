@@ -412,7 +412,13 @@ window.__ModuleLoader__.load({
         }
       }, [open])
 
-      if (isChild) return null
+      // A subagent Session has no trigger until its own catalog arrives, so load
+      // it on mount; a deeper child then keeps the tree recursive at any level.
+      React.useEffect(() => {
+        if (!isChild) return
+        actions.refreshSession(sessionId)
+      }, [isChild, sessionId])
+
       if (entries.length === 0) return null
 
       const onToggle = id => {
@@ -646,11 +652,25 @@ window.__ModuleLoader__.load({
       const refreshSession = id => {
         const sessions = serviceOf('sessions')
         if (sessions === undefined || sessions === null || typeof sessions.refreshProjections !== 'function') return
-        try {
-          void sessions.refreshProjections(id)
-        } catch (error) {
-          console.error('[subagent-board] failed to refresh the subagent catalog:', error)
+        const refreshOne = async childId => {
+          try {
+            await sessions.refreshProjections(childId)
+          } catch (error) {
+            console.error('[subagent-board] failed to refresh the subagent catalog:', error)
+          }
         }
+        // Read one level, then warm each direct child so its own expansion
+        // needle appears; deeper levels repeat the same step on demand.
+        void (async () => {
+          await refreshOne(id)
+          const snapshot = sessions.list?.getSnapshot?.()
+          const parent = snapshot?.projectionsBySession?.[id]
+          if (parent?.state !== 'ready') return
+          for (const entry of parent.values?.subagentCatalog ?? []) {
+            if (entry.mode === 'external') continue
+            await refreshOne(entry.id)
+          }
+        })()
       }
       const openSessionById = id => {
         const workspace = serviceOf('uiWorkspace')

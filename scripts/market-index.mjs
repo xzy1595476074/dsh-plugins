@@ -69,6 +69,14 @@ const PLUGINS = [
       zh: '把工作区下拉、当前工作区的会话页签、插件与自动化等页面入口收进会话标题栏的一行页签。',
     },
   },
+  {
+    dir: 'release-button',
+    title: { en: 'Release button', zh: '一键发布' },
+    description: {
+      en: 'A Release tab in the Plugins section: check the work tree, type the versions, then commit, push, rebuild the market index and wait until it is live.',
+      zh: '插件页里多一个「发布」页签：检查工作区、手填版本号，然后提交、推送、重建索引并等线上生效。',
+    },
+  },
 ]
 
 function headCommit () {

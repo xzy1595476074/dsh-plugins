@@ -1,0 +1,8 @@
+- insert:
+    - id: release-button
+      name: '@local/release-button'
+      config:
+        repoPath: 'F:\Downloads\dsh-work'
+        branch: main
+        remote: origin
+        indexUrl: 'https://xzy1595476074.github.io/dsh-plugins/market/index.json'

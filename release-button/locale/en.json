@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Release button",
+    "description": "A Release tab in the Plugins section: check the work tree, review the changed files, type the versions, then commit, push, rebuild the market index and wait for it to go live.",
+    "detail": "docs/DETAIL.md"
+  }
+}

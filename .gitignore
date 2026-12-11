@@ -12,6 +12,7 @@
 !/turn-visibility/
 !/subagent-board/
 !/top-nav-tabs/
+!/release-button/
 
 /tools/*
 !/tools/rail-switch/
