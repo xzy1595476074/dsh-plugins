@@ -52,6 +52,11 @@ window.__ModuleLoader__.load({
         'retry': '重试',
         'load.error': '读取子智能体目录失败',
         'lineage.aria': '智能体层级',
+        'chain.root': '主智能体',
+        'chain.aria': '智能体层级导航',
+        'column.empty': '没有子智能体',
+        'column.loading': '正在读取…',
+        'open.session': '打开会话',
       },
       en: {
         'count': '{count} subagents',
@@ -86,6 +91,11 @@ window.__ModuleLoader__.load({
         'retry': 'Retry',
         'load.error': 'Failed to read the subagent catalog',
         'lineage.aria': 'Agent hierarchy',
+        'chain.root': 'Main agent',
+        'chain.aria': 'Agent hierarchy navigation',
+        'column.empty': 'No subagents',
+        'column.loading': 'Loading…',
+        'open.session': 'Open conversation',
       },
     }
 
@@ -139,6 +149,31 @@ window.__ModuleLoader__.load({
 .sbb-crumb-item:focus-visible{outline:none;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 .sbb-crumb-item[aria-current=page]{color:var(--dsw-alias-label-primary);font-weight:500;cursor:default}
 .sbb-crumb-item[disabled]:hover{background:transparent;color:var(--dsw-alias-label-primary)}
+.sbb-chain{display:inline-flex;align-items:center;gap:2px;min-width:0;max-width:min(560px,48vw);overflow:hidden}
+.sbb-head-inline{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.sbb-chain-seg{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;max-width:170px;padding:1px 4px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;cursor:pointer}
+.sbb-chain-seg:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-chain-seg:focus-visible{outline:none;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-chain-seg[aria-current=page]{color:var(--dsw-alias-label-primary);font-weight:500}
+.sbb-chain-root{flex:none;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:11px}
+.sbb-chain-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbb-chain-sep{flex:none;padding:0 1px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));opacity:.75}
+.sbb-chain-gap{flex:none;padding:1px 3px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}
+.sbb-columns{position:fixed;z-index:1001;display:flex;align-items:flex-start;padding:6px;background:var(--dsw-alias-bg-overlay);border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md,10px);box-shadow:var(--dsw-elevation-prominent,0 8px 24px rgba(0,0,0,.16))}
+.sbb-column{display:flex;flex-direction:column;width:252px;min-width:252px;max-height:min(440px,calc(100dvh - 180px));min-height:0;padding:0 4px}
+.sbb-column+.sbb-column{border-left:.5px solid var(--dsw-alias-border-l1)}
+.sbb-column-head{display:flex;align-items:baseline;gap:5px;padding:4px 6px 6px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}
+.sbb-column-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;border-radius:var(--dsw-radius-sm,6px)}
+.sbb-column-title:hover{color:var(--dsw-alias-label-primary)}
+.sbb-column-count{flex:none;white-space:nowrap}
+.sbb-column-body{display:flex;flex:1 1 auto;flex-direction:column;min-height:0;overflow:auto}
+.sbb-column-row{display:flex;align-items:flex-start;gap:2px;border-radius:var(--dsw-radius-sm,6px);min-width:0}
+.sbb-column-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-column-row-active{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-column-main{display:flex;flex:1 1 auto;align-items:flex-start;gap:7px;min-width:0;padding:4px 4px 4px 6px;border:0;border-radius:inherit;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.sbb-column-main:focus-visible{outline:none;background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-column-open{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:26px;margin-top:2px;padding:0;border:0;background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:pointer;border-radius:var(--dsw-radius-sm,6px)}
+.sbb-column-open:hover{color:var(--dsw-alias-label-primary)}
 `
 
     const STATE_COLOR = {
@@ -195,6 +230,26 @@ window.__ModuleLoader__.load({
 
     function entryName(entry) {
       return entry.name === undefined ? entry.id : entry.name
+    }
+
+    /**
+     * The agent name leads the row; the creation description it was spawned
+     * with drops to the second line instead of standing in for the name.
+     */
+    function titleOf(entry, summary) {
+      const description = entry.label === undefined || entry.label === ''
+        ? summary?.title
+        : entry.label
+      if (entry.name !== undefined && entry.name !== '') {
+        return {
+          primary: entry.name,
+          detail: description === entry.name ? undefined : description,
+        }
+      }
+      if (description !== undefined && description !== '') {
+        return { primary: description, detail: undefined }
+      }
+      return { primary: entry.id, detail: undefined }
     }
 
     function buildCatalogs(projections, summaries, statuses) {
@@ -261,11 +316,10 @@ window.__ModuleLoader__.load({
       } = props
       const summary = summaries[entry.id]
       const status = entry.status
-      const name = entryName(entry)
-      const description = entry.label === undefined || entry.label === '' ? summary?.title : entry.label
-      const primary = description === undefined || description === '' ? name : description
+      const titled = titleOf(entry, summary)
+      const primary = titled.primary
       const secondaryParts = []
-      if (primary !== name) secondaryParts.push(name)
+      if (titled.detail !== undefined) secondaryParts.push(titled.detail)
       secondaryParts.push(modeLabel(entry, t))
       secondaryParts.push(statusLabel(status, t))
       const tokens = tokenTotal(summary?.projectionValues?.tokenUsage)
@@ -379,6 +433,8 @@ window.__ModuleLoader__.load({
       const isChild = summaries?.[sessionId]?.origin === 'subagent'
       const catalog = catalogs[sessionId]
       const entries = catalog?.entries ?? []
+      // A level counts its own child Sessions only; external tasks are not children.
+      const ownEntries = entries.filter(entry => entry.mode !== 'external')
       const runningEntries = entries.filter(entry => entry.status === 'running')
       const settledEntries = entries.filter(entry => entry.status !== 'running')
       const [now, setNow] = React.useState(() => Date.now())
@@ -419,7 +475,7 @@ window.__ModuleLoader__.load({
         actions.refreshSession(sessionId)
       }, [isChild, sessionId])
 
-      if (entries.length === 0) return null
+      if (ownEntries.length === 0) return null
 
       const onToggle = id => {
         setExpanded(current => {
@@ -511,8 +567,8 @@ window.__ModuleLoader__.load({
           className: 'sbb-trigger',
           'aria-haspopup': 'dialog',
           'aria-expanded': open,
-          'aria-label': t('count', { count: entries.length }),
-          title: t('count', { count: entries.length }),
+          'aria-label': t('count', { count: ownEntries.length }),
+          title: t('count', { count: ownEntries.length }),
           onClick: toggleOpen,
         },
         h('span', { className: 'sbb-dot-slot' }, h(Users)),
@@ -521,7 +577,7 @@ window.__ModuleLoader__.load({
           style: { background: STATE_COLOR.running },
           'aria-hidden': true,
         }),
-        h('span', null, t('count', { count: entries.length }))),
+        h('span', null, t('count', { count: ownEntries.length }))),
         menu,
       )
       }
@@ -546,63 +602,237 @@ window.__ModuleLoader__.load({
       return false
     }
 
+    /** Direct child rows recorded for one parent Session. */
+    function childRows(catalogs, parentId) {
+      return catalogs[parentId]?.entries ?? []
+    }
+
+    /** Root-first ancestry, so every chain starts at the main agent. */
+    function ancestryOf(sessionId, summaries) {
+      const chain = []
+      const guard = new Set()
+      let cursor = sessionId
+      while (typeof cursor === 'string' && cursor !== '' && !guard.has(cursor)) {
+        guard.add(cursor)
+        const summary = summaries?.[cursor]
+        chain.unshift({ id: cursor, title: summary?.title ?? cursor })
+        if (summary?.origin !== 'subagent'
+          || typeof summary.parentId !== 'string'
+          || summary.parentId === '') break
+        cursor = summary.parentId
+      }
+      return chain
+    }
+
+    function OpenArrow() {
+      return h('svg', { viewBox: '0 0 12 12', fill: 'none', width: 12, height: 12, 'aria-hidden': true },
+        h('path', { d: 'M3 9 9 3M9 3H4.8M9 3v4.2', stroke: 'currentColor', strokeWidth: '1.2', strokeLinecap: 'round', strokeLinejoin: 'round' }))
+    }
+
+    /** Running first, then failures, settled, idle, and external rows last. */
+    function statusRank(status) {
+      if (status === 'running') return 0
+      if (status === 'failed') return 1
+      if (status === 'completed') return 2
+      if (status === 'idle') return 3
+      return 4
+    }
+
     /**
-     * Ancestor breadcrumb for a subagent session: root › … › current.
-     * Every segment except the current one opens that session, and a segment
-     * shows a running dot while any subagent below it is still working.
+     * Header agent chain: main agent, first level, second level, and so on, with
+     * the count chip of the level in view after it. Clicking a level opens its
+     * direct children in a column to the right; a row that has children grows
+     * one more column further right, and the arrow at a row end opens that
+     * conversation.
      */
-    function createLineage(actions) {
-      return function Lineage(props) {
+    function createChain(actions, Board) {
+      return function Chain(props) {
         const t = typeof props.t === 'function' ? props.t : (key) => key
         const sessionId = props.sessionId
-        const summaries = typeof props.useSessions === 'function'
-          ? props.useSessions(state => state.byId)
+        const projections = props.useSessions(state => state.projectionsBySession)
+        const summaries = props.useSessions(state => state.byId)
+        const statuses = typeof props.useSessionStatus === 'function'
+          ? props.useSessionStatus(value => value)
           : undefined
-        const model = React.useMemo(() => {
-          const chain = []
-          const guard = new Set()
-          let cursor = sessionId
-          while (typeof cursor === 'string' && cursor !== '' && !guard.has(cursor)) {
-            guard.add(cursor)
-            const summary = summaries?.[cursor]
-            chain.unshift({ id: cursor, title: summary?.title ?? cursor })
-            if (summary?.origin !== 'subagent'
-              || typeof summary.parentId !== 'string'
-              || summary.parentId === '') break
-            cursor = summary.parentId
+        const catalogs = React.useMemo(
+          () => buildCatalogs(projections, summaries, statuses),
+          [projections, summaries, statuses],
+        )
+        const chain = React.useMemo(
+          () => ancestryOf(sessionId, summaries),
+          [sessionId, summaries],
+        )
+        const [menu, setMenu] = React.useState(null)
+        const [now, setNow] = React.useState(() => Date.now())
+        const menuRef = React.useRef(null)
+        const columns = menu === null ? [] : menu.columns
+        const ticking = columns.some(column => childRows(catalogs, column.parentId)
+          .some(entry => entry.status === 'running'))
+        React.useEffect(() => {
+          if (!ticking) return undefined
+          const timer = setInterval(() => { setNow(Date.now()) }, 1000)
+          return () => { clearInterval(timer) }
+        }, [ticking])
+        React.useEffect(() => {
+          if (menu === null) return undefined
+          const closeOutside = event => {
+            if (event.target instanceof Node && !menuRef.current?.contains(event.target)) setMenu(null)
           }
-          const busy = {}
-          for (const node of chain) busy[node.id] = hasRunningDescendant(node.id, summaries)
-          return { chain, busy }
-        }, [summaries, sessionId])
-        if (model.chain.length <= 1) return null
-        const limit = 4
-        const shown = model.chain.length > limit
-          ? [model.chain[0], null, ...model.chain.slice(-2)]
-          : model.chain
-        return h('nav', { className: 'sbb-crumb', 'aria-label': t('lineage.aria') },
-          shown.map((node, index) => {
-            const separator = index === 0
-              ? null
-              : h('span', { className: 'sbb-crumb-sep', 'aria-hidden': true }, '\u203A')
-            const body = node === null
-              ? h('span', { className: 'sbb-crumb-gap' }, '\u2026')
-              : h('button', {
-                type: 'button',
-                className: 'sbb-crumb-item',
-                'aria-current': node.id === sessionId ? 'page' : undefined,
-                title: node.title,
-                disabled: node.id === sessionId,
-                onClick: () => { actions.openSession(node.id) },
-              },
-              model.busy[node.id] === true && h('span', {
-                className: 'sbb-crumb-dot',
-                style: { background: STATE_COLOR.running },
-                'aria-hidden': true,
-              }),
-              h('span', { className: 'sbb-crumb-text' }, node.title))
-            return h(React.Fragment, { key: node === null ? 'gap' : node.id }, separator, body)
+          const dismiss = event => {
+            if (event.key !== 'Escape') return
+            event.preventDefault()
+            setMenu(null)
+          }
+          document.addEventListener('pointerdown', closeOutside)
+          document.addEventListener('keydown', dismiss)
+          return () => {
+            document.removeEventListener('pointerdown', closeOutside)
+            document.removeEventListener('keydown', dismiss)
+          }
+        }, [menu])
+        const ownEntries = childRows(catalogs, sessionId).filter(entry => entry.mode !== 'external')
+        if (chain.length <= 1 && ownEntries.length === 0) return null
+
+        const openLevel = (node, element) => {
+          const rect = element === undefined ? undefined : element.getBoundingClientRect()
+          actions.refreshSession(node.id)
+          setMenu({
+            originId: node.id,
+            left: rect === undefined ? 16 : Math.max(16, Math.min(rect.left, window.innerWidth - 268)),
+            top: rect === undefined ? 88 : rect.bottom + 6,
+            columns: [{ parentId: node.id }],
+          })
+        }
+        const openConversation = (parentId, entry) => {
+          if (entry.mode === 'external') return
+          actions.openChildSession({ parentSessionId: parentId, childSessionId: entry.id, mode: entry.mode })
+          setMenu(null)
+        }
+        const drill = (columnIndex, entry) => {
+          if (entry.mode === 'external') return
+          const kids = childRows(catalogs, entry.id).length
+          if (kids === 0) {
+            openConversation(columns[columnIndex]?.parentId ?? sessionId, entry)
+            return
+          }
+          actions.refreshSession(entry.id)
+          setMenu(current => current === null ? current : ({
+            ...current,
+            columns: [...current.columns.slice(0, columnIndex + 1), { parentId: entry.id }],
           }))
+        }
+
+        const limit = 4
+        const shown = chain.length > limit
+          ? [chain[0], null, ...chain.slice(-2)]
+          : chain
+        const segments = shown.map((node, index) => {
+          const separator = index === 0
+            ? null
+            : h('span', { className: 'sbb-chain-sep', 'aria-hidden': true }, '\u203A')
+          const busy = node !== null && hasRunningDescendant(node.id, summaries)
+          const body = node === null
+            ? h('span', { className: 'sbb-chain-gap' }, '\u2026')
+            : h('button', {
+              type: 'button',
+              className: 'sbb-chain-seg',
+              'aria-current': node.id === sessionId ? 'page' : undefined,
+              'aria-haspopup': 'dialog',
+              'aria-expanded': menu !== null && menu.originId === node.id,
+              title: node.title,
+              onClick: event => { openLevel(node, event.currentTarget) },
+            },
+            busy && h('span', {
+              className: 'sbb-dot',
+              style: { background: STATE_COLOR.running },
+              'aria-hidden': true,
+            }),
+            index === 0 && h('span', { className: 'sbb-chain-root' }, t('chain.root')),
+            h('span', { className: 'sbb-chain-text' }, node.title))
+          return h(React.Fragment, { key: node === null ? 'gap' : node.id }, separator, body)
+        })
+
+        const overlay = menu !== null && createPortal(
+          h('div', {
+            ref: menuRef,
+            className: 'sbb-columns',
+            role: 'dialog',
+            'aria-label': t('chain.aria'),
+            style: {
+              left: Math.max(16, Math.min(menu.left, window.innerWidth - (columns.length * 260 + 14) - 16)),
+              top: menu.top,
+            },
+          },
+          columns.map((column, columnIndex) => {
+            const rows = childRows(catalogs, column.parentId)
+              .slice()
+              .sort((left, right) => statusRank(left.status) - statusRank(right.status))
+            const parentTitle = summaries?.[column.parentId]?.title ?? column.parentId
+            const activeId = columns[columnIndex + 1]?.parentId
+            return h('div', { key: column.parentId + ':' + String(columnIndex), className: 'sbb-column' },
+              h('div', { className: 'sbb-column-head' },
+                h('button', {
+                  type: 'button',
+                  className: 'sbb-column-title',
+                  title: parentTitle,
+                  onClick: () => {
+                    if (column.parentId === sessionId) return
+                    actions.openSession(column.parentId)
+                    setMenu(null)
+                  },
+                }, parentTitle),
+                h('span', { className: 'sbb-column-count' }, t('count', { count: rows.filter(row => row.mode !== 'external').length }))),
+              h('div', { className: 'sbb-column-body', role: 'menu' },
+                rows.length === 0
+                  ? h('p', { className: 'sbb-empty' }, catalogs[column.parentId]?.state === 'loading' ? t('column.loading') : t('column.empty'))
+                  : rows.map(entry => {
+                    const external = entry.mode === 'external'
+                    const summary = summaries?.[entry.id]
+                    const titled = titleOf(entry, summary)
+                    const primary = titled.primary
+                    const secondary = []
+                    if (titled.detail !== undefined) secondary.push(titled.detail)
+                    secondary.push(modeLabel(entry, t))
+                    secondary.push(statusLabel(entry.status, t))
+                    const tokens = tokenTotal(summary?.projectionValues?.tokenUsage)
+                    if (tokens !== undefined) secondary.push(formatTokens(tokens, t))
+                    const ms = durationOf(summary, entry.status === 'running', now)
+                    if (ms !== undefined) secondary.push(formatDuration(ms, t))
+                    return h('div', {
+                      key: entry.id,
+                      className: 'sbb-column-row'
+                        + (activeId === entry.id ? ' sbb-column-row-active' : '')
+                        + (external ? ' sbb-row-disabled' : ''),
+                    },
+                    h('button', {
+                      type: 'button',
+                      className: 'sbb-column-main',
+                      'aria-disabled': external || undefined,
+                      onClick: () => { drill(columnIndex, entry) },
+                    },
+                    h('span', { className: 'sbb-dot-slot' }, h(Dot, { status: entry.status })),
+                    h('span', { className: 'sbb-content' },
+                      h('span', { className: 'sbb-label' }, primary),
+                      h('span', { className: 'sbb-sub' }, secondary.join(' \u00B7 ')))),
+                    !external && h('button', {
+                      type: 'button',
+                      className: 'sbb-column-open',
+                      'aria-label': t('open.session'),
+                      title: t('open.session'),
+                      onClick: () => { openConversation(column.parentId, entry) },
+                    }, h(OpenArrow)))
+                  })),
+            )
+          })),
+          document.body,
+        )
+
+        return h(React.Fragment, null,
+          h('div', { className: 'sbb-head-inline' },
+            h('nav', { className: 'sbb-chain', 'aria-label': t('chain.aria') }, segments),
+            h(Board, props)),
+          overlay,
+        )
       }
     }
 
@@ -685,20 +915,14 @@ window.__ModuleLoader__.load({
         }
       }
       const Board = createBoard({ openChildSession, refreshSession })
-      ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
-        name: 'conversation.session.header.actions',
-        id: 'subagent-board',
-        order: 10,
-        locale: NS,
-      }, Board))
-      const Lineage = createLineage({ openSession: openSessionById })
+      const Chain = createChain({ openChildSession, refreshSession, openSession: openSessionById }, Board)
       ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
         name: 'conversation.session.header.utilities',
-        id: 'subagent-lineage',
-        // Left of the leading utilities (-10): the breadcrumb starts this row.
+        id: 'subagent-chain',
+        // The chain opens this row; the count chip sits at its right end.
         order: -20,
         locale: NS,
-      }, Lineage))
+      }, Chain))
       },
     }
   },

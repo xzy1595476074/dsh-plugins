@@ -1,6 +1,7 @@
 # subagent-board
 
-Session-header subagent panel rebuilt as a DSH Client bundle: running subagents stay on top,
-finished ones move behind a second layer, and each state has its own color.
+Session-header subagent entry rebuilt as a DSH Client bundle: a main agent › first level ›
+second level chain with the per-level count after it, finished subagents behind a second layer,
+and one color per state.
 
 See [docs/DETAIL.md](docs/DETAIL.md) for behavior, mechanism, and limits.
