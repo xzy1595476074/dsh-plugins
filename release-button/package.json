@@ -1,6 +1,6 @@
 {
   "name": "@local/release-button",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
   "description": "A Release tab in the Plugins section: check the work tree, then commit, push, rebuild and publish the market index.",

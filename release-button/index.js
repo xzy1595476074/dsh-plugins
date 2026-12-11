@@ -522,7 +522,17 @@ async function upgradeOne (s, ctx, name) {
   if (local !== undefined && typeof local.version === 'string' && compareVersions(latest.version, local.version) <= 0) {
     return { ok: true, status: 'current', message: `已经是 ${local.version}` }
   }
-  // A Git copy updates in place; a directory link or a registry copy is removed and reinstalled.
+  // A directory copy cannot be replaced safely: the profile entry is a junction, and letting
+  // package management replace it empties the directory it points at (observed on 2026-12-11).
+  const localSource = typeof local?.source === 'string' ? local.source : ''
+  if (localSource.startsWith('link:')) {
+    return {
+      ok: false,
+      status: 'link-copy',
+      message: '这是目录安装的副本。替换它会清空它指向的源目录（已实测），所以这里不提供一键替换；请先备份该目录，再到插件页手动卸载后从索引安装。',
+    }
+  }
+  // A Git copy updates in place; a registry copy is removed and reinstalled.
   if (local?.update === 'git') {
     const result = await manager.updateBundle(name, latest.version, { spec })
     const ok = result?.result?.application === 'applied'
