@@ -286,6 +286,14 @@ const projections = {
     { id: 'sub2', name: 's2', label: '子任务二', mode: 'continuable', status: 'completed' },
   ] } },
 }
+// One running grandchild so the in-menu tree has two levels to indent.
+summaries.sub3 = {
+  id: 'sub3', title: 'sub3', origin: 'subagent', parentId: 'sub1', running: true,
+  projectionValues: { subagentTiming: { lastTurnCompleted: false } },
+}
+projections.sub1 = { state: 'ready', values: { subagentCatalog: [
+  { id: 'sub3', name: 's3', label: '孙任务', mode: 'continuable', status: 'running' },
+] } }
 const store = { projectionsBySession: projections, byId: summaries }
 const statuses = new Map()
 
@@ -299,7 +307,14 @@ const actions = {
 // ---------- load the real bundle ----------
 const code = fs.readFileSync(FILE, 'utf8')
 let definition = null
-const fakeWindow = { __ModuleLoader__: { load: value => { definition = value } } }
+const fakeWindow = {
+  __ModuleLoader__: { load: value => { definition = value } },
+  localStorage: {
+    store: {},
+    getItem(key) { return this.store[key] === undefined ? null : this.store[key] },
+    setItem(key, value) { this.store[key] = String(value) },
+  },
+}
 new Function('window', code)(fakeWindow)
 const factory = definition.factory
 const moduleExports = factory(name => {
@@ -329,6 +344,12 @@ const dict = {
   'menu.children': '子智能体 {count}',
   'menu.inactive': '不活跃 {count}',
   'menu.aria': '{label} 的操作',
+  'chain.mode.toMenu': '链段点击：改为弹菜单',
+  'chain.mode.toColumns': '链段点击：改为展开列表',
+  'chain.mode.title': '切换链段点击方式',
+  'tree.head': '子智能体',
+  'tree.back': '返回菜单',
+  'tree.empty': '没有正在运行的子智能体',
   'chain.root': '主智能体',
   'chain.aria': '智能体层级导航',
   'column.empty': '没有子智能体',
@@ -374,43 +395,70 @@ assert(!texts().includes('11 个子智能体'), 'header does not show a total su
 assert(byClass('sbb-chain-seg').length === 1, 'root session shows only its own level')
 assert(textOf(byClass('sbb-chain-seg')[0]).includes('主智能体'), 'first segment carries the main-agent label')
 
+// ---------- default: chain click expands the running column ----------
 click(byClass('sbb-chain-seg')[0])
-let items = menuItems()
-assert(items.length === 3, 'level menu has three items')
-assert(textOf(items[0]) === '进入对话', 'first item opens the conversation')
-assert(items[0].props.disabled === true, 'current level cannot be re-opened')
-assert(textOf(items[1]) === '子智能体 3', 'second item counts the running children only')
-assert(textOf(items[2]) === '不活跃 8', 'third item counts the settled children')
-assert(document.body.textContent.includes('主智能体'), 'menu portal is mounted')
-
-click(items[1])
-assert(byClass('sbb-column').length === 1, 'level menu opens one column')
-assert(byClass('sbb-column-row').length === 3, 'running list contains only running children')
+assert(byClass('sbb-column').length === 1, 'chain click expands the running column directly')
+assert(byClass('sbb-submenu').length === 0, 'chain click does not open a menu in column mode')
+assert(byClass('sbb-column-row').length === 3, 'running column lists only running children')
 assert(textOf(byClass('sbb-column-count')[0]) === '3 个子智能体', 'column head keeps its own count')
-assert(byClass('sbb-submenu').length === 0, 'level menu closes after opening the column')
 
 // row menu inside the column
 click(byClass('sbb-column-main')[0])
-items = menuItems()
-assert(items.length === 3, 'row carries the same three-item menu')
+let items = menuItems()
+assert(items.length === 3, 'row carries the three-item menu')
+assert(textOf(items[0]) === '进入对话', 'first item opens the conversation')
 assert(items[0].props.disabled === false, 'row conversation can be opened')
 assert(textOf(items[1]) === '子智能体 1', 'row menu counts its running children')
 assert(textOf(items[2]) === '不活跃 1', 'row menu counts its settled children')
 
-click(items[2])
-assert(byClass('sbb-column').length === 2, 'row menu grows a second column')
-const lastColumnRows = byClass('sbb-column')[1]
-assert(textOf(lastColumnRows).includes('s2'), 'second column lists the settled child')
+// the running item grows an indented tree inside the same menu
+click(items[1])
+const treeRows = byClass('sbb-tree-row')
+assert(treeRows.length === 2, 'children item shows the running subtree two levels deep')
+assert(byClass('sbb-submenu').length === 1, 'tree stays inside the same menu')
+assert(textOf(treeRows[0]).includes('子任务一'), 'tree lists the direct child first')
+assert(textOf(treeRows[1]).includes('孙任务'), 'tree nests the next level after it')
+click(treeRows[0])
+assert(calls.some(call => call[0] === 'ui.openSession' && call[1].childSessionId === 'sub1'), 'tree row opens its own conversation')
+
+// back returns to the three-item menu, then inactive opens its own layer
+click(byClass('sbb-chain-seg')[0])
+click(byClass('sbb-column-main')[0])
+items = menuItems()
+click(items[1])
+assert(byClass('sbb-tree-row').length === 2, 'tree opens again')
+click(byClass('sbb-submenu-back')[0])
+assert(menuItems().length === 3, 'back returns to the three-item menu')
+click(menuItems()[2])
+assert(byClass('sbb-column').length === 2, 'inactive opens a separate layer')
+assert(byClass('sbb-submenu').length === 0, 'inactive layer closes the menu')
 
 // arrow on a row opens that conversation directly
+click(byClass('sbb-chain-seg')[0])
 const arrow = byClass('sbb-column-open')[0]
 click(arrow)
 assert(calls.some(call => call[0] === 'ui.openSession' && call[1].childSessionId === 'run0'), 'row arrow opens the child conversation')
 
-// Escape closes everything
+// Escape closes the column layer
 click(byClass('sbb-chain-seg')[0])
 dispatch('keydown', document.body)
-assert(menuItems().length === 0, 'Escape closes the level menu')
+assert(byClass('sbb-column').length === 0, 'Escape closes the column layer')
+
+// ---------- menu mode via the column-head switch ----------
+boot(registered, props('root'))
+click(byClass('sbb-chain-seg')[0])
+assert(byClass('sbb-column').length === 1, 'column opens before the switch')
+click(byClass('sbb-column-mode')[0])
+assert(fakeWindow.localStorage.getItem('dsh.subagent-board.chainClick') === 'menu', 'switch is remembered')
+assert(byClass('sbb-column').length === 0, 'switch closes the column layer')
+click(byClass('sbb-chain-seg')[0])
+items = menuItems()
+assert(items.length === 4, 'menu mode shows the three items plus the switch')
+assert(textOf(items[3]) === '链段点击：改为展开列表', 'switch names the other behavior')
+click(menuItems()[3])
+assert(fakeWindow.localStorage.getItem('dsh.subagent-board.chainClick') === 'columns', 'switching back is remembered')
+click(byClass('sbb-chain-seg')[0])
+assert(byClass('sbb-column').length === 1, 'next chain click expands the column again')
 
 // ---------- subagent session ----------
 boot(registered, props('run0'))
@@ -418,16 +466,15 @@ const segments = byClass('sbb-chain-seg')
 assert(segments.length === 2, 'subagent session shows root and its own level')
 assert(textOf(segments[0]).includes('项目A'), 'root segment shows the main conversation')
 click(segments[0])
-items = menuItems()
-assert(items[0].props.disabled === false, 'root conversation can be opened from a child session')
-click(items[0])
-assert(calls.some(call => call[0] === 'ui.openSession' && call[1] === 'root'), 'root segment opens the main conversation')
+assert(byClass('sbb-column').length === 1, 'root segment expands its running column')
+click(byClass('sbb-column-title')[0])
+assert(calls.some(call => call[0] === 'ui.openSession' && call[1] === 'root'), 'column head opens the main conversation')
 
-// outside click closes an open menu
+// outside click closes the open layer
 boot(registered, props('root'))
 click(byClass('sbb-chain-seg')[0])
-assert(menuItems().length === 3, 'menu opens again')
+assert(byClass('sbb-column').length === 1, 'column opens again')
 dispatch('pointerdown', document.body)
-assert(menuItems().length === 0, 'outside pointer closes the menu')
+assert(byClass('sbb-column').length === 0, 'outside pointer closes the column layer')
 
 console.log('\nALL PASS')

@@ -43,6 +43,12 @@ window.__ModuleLoader__.load({
         'menu.children': '子智能体 {count}',
         'menu.inactive': '不活跃 {count}',
         'menu.aria': '{label} 的操作',
+        'chain.mode.toMenu': '链段点击：改为弹菜单',
+        'chain.mode.toColumns': '链段点击：改为展开列表',
+        'chain.mode.title': '切换链段点击方式',
+        'tree.head': '子智能体',
+        'tree.back': '返回菜单',
+        'tree.empty': '没有正在运行的子智能体',
         'chain.root': '主智能体',
         'chain.aria': '智能体层级导航',
         'column.empty': '没有子智能体',
@@ -71,6 +77,12 @@ window.__ModuleLoader__.load({
         'menu.children': 'Subagents {count}',
         'menu.inactive': 'Inactive {count}',
         'menu.aria': 'Actions for {label}',
+        'chain.mode.toMenu': 'Chain click: show menu',
+        'chain.mode.toColumns': 'Chain click: expand list',
+        'chain.mode.title': 'Switch the chain click behavior',
+        'tree.head': 'Subagents',
+        'tree.back': 'Back to menu',
+        'tree.empty': 'No subagent is running',
         'chain.root': 'Main agent',
         'chain.aria': 'Agent hierarchy navigation',
         'column.empty': 'No subagents',
@@ -94,6 +106,17 @@ window.__ModuleLoader__.load({
 .sbb-submenu-item:focus-visible{outline:none;background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 .sbb-submenu-item-disabled,.sbb-submenu-item[disabled]{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:default;opacity:.6}
 .sbb-submenu-item-disabled:hover,.sbb-submenu-item[disabled]:hover{background:transparent}
+.sbb-submenu-wide{min-width:300px;max-width:min(420px,calc(100vw - 32px));max-height:min(440px,calc(100dvh - 160px));overflow:auto}
+.sbb-submenu-head{display:flex;align-items:center;gap:6px;padding:2px 4px 6px}
+.sbb-submenu-back{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font:inherit;cursor:pointer}
+.sbb-submenu-back:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-submenu-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--dsw-alias-label-secondary)}
+.sbb-tree-row{display:flex;align-items:flex-start;gap:7px;box-sizing:border-box;width:100%;padding:4px 6px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:inherit;font:inherit;font-size:12px;line-height:17px;text-align:left;cursor:pointer}
+.sbb-tree-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-tree-row:focus-visible{outline:none;background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-submenu-sep{height:.5px;margin:4px 2px;background:var(--dsw-alias-border-l1)}
+.sbb-column-mode{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font:inherit;cursor:pointer}
+.sbb-column-mode:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 .sbb-chain{display:inline-flex;align-items:center;gap:2px;min-width:0;max-width:min(560px,48vw);overflow:hidden}
 .sbb-chain-seg{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;max-width:170px;padding:1px 4px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;cursor:pointer}
 .sbb-chain-seg:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
@@ -299,10 +322,26 @@ window.__ModuleLoader__.load({
      * subagents, or its inactive subagents — and a row inside a column carries
      * the same menu one level down.
      */
+    const CHAIN_MODE_KEY = 'dsh.subagent-board.chainClick'
+
+    /** Chain-segment click behavior: expand the running children, or open the menu first. */
+    function readChainMode() {
+      try {
+        return window.localStorage.getItem(CHAIN_MODE_KEY) === 'menu' ? 'menu' : 'columns'
+      } catch {
+        return 'columns'
+      }
+    }
+
+    function writeChainMode(mode) {
+      try { window.localStorage.setItem(CHAIN_MODE_KEY, mode) } catch { /* storage is optional */ }
+    }
+
     function createChain(actions) {
       return function Chain(props) {
         const t = typeof props.t === 'function' ? props.t : (key) => key
         const sessionId = props.sessionId
+        const [chainMode, setChainMode] = React.useState(readChainMode)
         const projections = props.useSessions(state => state.projectionsBySession)
         const summaries = props.useSessions(state => state.byId)
         const statuses = typeof props.useSessionStatus === 'function'
@@ -404,10 +443,20 @@ window.__ModuleLoader__.load({
             top: point.top,
             columnIndex: option?.columnIndex,
             open: option?.open,
+            origin: option?.origin,
+            tree: false,
           })
         }
         const openLevel = (node, element) => {
+          actions.refreshSession(node.id)
+          if (chainMode === 'columns') {
+            const point = anchorOf(element)
+            setMenu(null)
+            setColumns({ left: point.left, top: point.top, stack: [{ parentId: node.id, mode: 'running' }] })
+            return
+          }
           openLevelMenu(node.id, node.title, element, {
+            origin: 'chain',
             open: () => { if (node.id !== sessionId) actions.openSession(node.id) },
           })
         }
@@ -415,6 +464,7 @@ window.__ModuleLoader__.load({
           openLevelMenu(entry.id, titleOf(entry, summaries?.[entry.id]).primary, element, {
             open: () => openConversation(parentId, entry),
             columnIndex,
+            origin: 'row',
           })
         }
         const showColumn = mode => {
@@ -460,35 +510,108 @@ window.__ModuleLoader__.load({
 
         const counts = menu === null ? null : countsOf(menu.id)
         const canOpen = menu !== null && menu.id !== sessionId
+        // The active subtree shown inside the menu: direct children and their
+        // own running children, two levels deep, each row jumping to itself.
+        const treeRows = menu === null || menu.tree !== true ? [] : (() => {
+          const out = []
+          const guard = new Set([menu.id])
+          const walk = (parentId, depth) => {
+            if (depth >= 2) return
+            for (const entry of childRows(catalogs, parentId)) {
+              if (entry.mode === 'external' || entry.status !== 'running' || guard.has(entry.id)) continue
+              guard.add(entry.id)
+              out.push({ entry, parentId, depth })
+              walk(entry.id, depth + 1)
+            }
+          }
+          walk(menu.id, 0)
+          return out
+        })()
         const menuOverlay = menu === null ? null : createPortal(
           h('div', {
             ref: menuRef,
-            className: 'sbb-submenu',
+            className: 'sbb-submenu' + (menu.tree === true ? ' sbb-submenu-wide' : ''),
             role: 'menu',
             'aria-label': t('menu.aria', { label: menu.label }),
             style: { left: menu.left, top: menu.top },
           },
-          h('button', {
-            type: 'button',
-            role: 'menuitem',
-            className: 'sbb-submenu-item' + (canOpen ? '' : ' sbb-submenu-item-disabled'),
-            disabled: !canOpen,
-            onClick: () => { if (canOpen) menu.open() },
-          }, t('menu.open')),
-          h('button', {
-            type: 'button',
-            role: 'menuitem',
-            className: 'sbb-submenu-item' + (counts.running > 0 ? '' : ' sbb-submenu-item-disabled'),
-            disabled: counts.running === 0,
-            onClick: () => { if (counts.running > 0) showColumn('running') },
-          }, t('menu.children', { count: counts.running })),
-          h('button', {
-            type: 'button',
-            role: 'menuitem',
-            className: 'sbb-submenu-item' + (counts.settled > 0 ? '' : ' sbb-submenu-item-disabled'),
-            disabled: counts.settled === 0,
-            onClick: () => { if (counts.settled > 0) showColumn('settled') },
-          }, t('menu.inactive', { count: counts.settled }))),
+          menu.tree === true
+            ? [
+              h('div', { key: 'head', className: 'sbb-submenu-head' },
+                h('button', {
+                  type: 'button',
+                  className: 'sbb-submenu-back',
+                  'aria-label': t('tree.back'),
+                  title: t('tree.back'),
+                  onClick: () => setMenu({ ...menu, tree: false }),
+                }, '\u2039'),
+                h('span', { className: 'sbb-submenu-title' }, `${menu.label} \u203A ${t('tree.head')}`)),
+              treeRows.length === 0
+                ? h('p', { key: 'empty', className: 'sbb-empty' }, t('tree.empty'))
+                : treeRows.map(item => {
+                  const summary = summaries?.[item.entry.id]
+                  const titled = titleOf(item.entry, summary)
+                  const parts = []
+                  if (titled.detail !== undefined) parts.push(titled.detail)
+                  parts.push(modeLabel(item.entry, t))
+                  parts.push(statusLabel(item.entry.status, t))
+                  const tokens = tokenTotal(summary?.projectionValues?.tokenUsage)
+                  if (tokens !== undefined) parts.push(formatTokens(tokens, t))
+                  const ms = durationOf(summary, item.entry.status === 'running', now)
+                  if (ms !== undefined) parts.push(formatDuration(ms, t))
+                  return h('button', {
+                    key: item.entry.id,
+                    type: 'button',
+                    role: 'menuitem',
+                    className: 'sbb-tree-row',
+                    style: { paddingLeft: 6 + item.depth * 14 },
+                    onClick: () => { openConversation(item.parentId, item.entry) },
+                  },
+                  h('span', { className: 'sbb-dot-slot' }, h(Dot, { status: item.entry.status })),
+                  h('span', { className: 'sbb-content' },
+                    h('span', { className: 'sbb-label' }, titled.primary),
+                    h('span', { className: 'sbb-sub' }, parts.join(' \u00B7 '))))
+                }),
+            ]
+            : [
+              h('button', {
+                key: 'open',
+                type: 'button',
+                role: 'menuitem',
+                className: 'sbb-submenu-item' + (canOpen ? '' : ' sbb-submenu-item-disabled'),
+                disabled: !canOpen,
+                onClick: () => { if (canOpen) menu.open() },
+              }, t('menu.open')),
+              h('button', {
+                key: 'children',
+                type: 'button',
+                role: 'menuitem',
+                className: 'sbb-submenu-item' + (counts.running > 0 ? '' : ' sbb-submenu-item-disabled'),
+                disabled: counts.running === 0,
+                onClick: () => { if (counts.running > 0) setMenu({ ...menu, tree: true }) },
+              }, t('menu.children', { count: counts.running })),
+              h('button', {
+                key: 'inactive',
+                type: 'button',
+                role: 'menuitem',
+                className: 'sbb-submenu-item' + (counts.settled > 0 ? '' : ' sbb-submenu-item-disabled'),
+                disabled: counts.settled === 0,
+                onClick: () => { if (counts.settled > 0) showColumn('settled') },
+              }, t('menu.inactive', { count: counts.settled })),
+              menu.origin === 'chain' && chainMode === 'menu' && h(React.Fragment, { key: 'mode' },
+                h('div', { className: 'sbb-submenu-sep' }),
+                h('button', {
+                  type: 'button',
+                  role: 'menuitem',
+                  className: 'sbb-submenu-item',
+                  onClick: () => {
+                    writeChainMode('columns')
+                    setChainMode('columns')
+                    closeAll()
+                  },
+                }, t('chain.mode.toColumns'))),
+            ],
+          ),
           document.body,
         )
 
@@ -525,7 +648,18 @@ window.__ModuleLoader__.load({
                     closeAll()
                   },
                 }, parentTitle),
-                h('span', { className: 'sbb-column-count' }, t('count', { count: rows.length }))),
+                h('span', { className: 'sbb-column-count' }, t('count', { count: rows.length })),
+                columnIndex === 0 && h('button', {
+                  type: 'button',
+                  className: 'sbb-column-mode',
+                  title: t('chain.mode.title'),
+                  'aria-label': t('chain.mode.toMenu'),
+                  onClick: () => {
+                    writeChainMode('menu')
+                    setChainMode('menu')
+                    closeAll()
+                  },
+                }, '\u21C4')),
               h('div', { className: 'sbb-column-body', role: 'menu' },
                 rows.length === 0
                   ? h('p', { className: 'sbb-empty' }, catalogs[column.parentId]?.state === 'loading' ? t('column.loading') : t('column.empty'))
