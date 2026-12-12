@@ -1,6 +1,6 @@
 {
   "name": "@local/subagent-board",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "private": true,
   "type": "module",
   "description": "Session-header subagent chain with a per-level menu, active and settled lists, and per-state colors.",

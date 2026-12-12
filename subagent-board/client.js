@@ -114,6 +114,24 @@ window.__ModuleLoader__.load({
 .sbb-tree-row{display:flex;align-items:flex-start;gap:7px;box-sizing:border-box;width:100%;padding:4px 6px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:inherit;font:inherit;font-size:12px;line-height:17px;text-align:left;cursor:pointer}
 .sbb-tree-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 .sbb-tree-row:focus-visible{outline:none;background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-panel{position:fixed;z-index:1001;box-sizing:border-box;display:flex;flex-direction:column;padding:4px;background:var(--dsw-alias-bg-overlay);border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md,10px);box-shadow:var(--dsw-elevation-prominent,0 8px 24px rgba(0,0,0,.16));overflow:hidden}
+.sbb-panel-open{display:flex;align-items:center;flex:none;width:100%;padding:7px 8px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.sbb-panel-open:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-panel-open-disabled,.sbb-panel-open[disabled]{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:default;opacity:.6}
+.sbb-panel-open-disabled:hover,.sbb-panel-open[disabled]:hover{background:transparent}
+.sbb-panel-sep{flex:none;height:.5px;margin:2px;background:var(--dsw-alias-border-l1)}
+.sbb-panel-body{display:flex;flex-direction:column;min-height:0;overflow:auto}
+.sbb-panel-inactive{display:flex;align-items:center;flex:none;width:100%;padding:7px 8px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.sbb-panel-inactive:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-panel-inactive-disabled,.sbb-panel-inactive[disabled]{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:default;opacity:.6}
+.sbb-panel-inactive-disabled:hover,.sbb-panel-inactive[disabled]:hover{background:transparent}
+.sbb-tree-item{display:flex;align-items:flex-start;gap:2px;min-width:0}
+.sbb-tree-item>.sbb-tree-row{flex:1 1 auto;min-width:0}
+.sbb-tree-toggle,.sbb-tree-open{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:28px;padding:0;margin-top:1px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:pointer}
+.sbb-tree-toggle:hover,.sbb-tree-open:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.sbb-tree-toggle svg{width:12px;height:12px;transition:transform 120ms ease}
+.sbb-tree-toggle-open svg{transform:rotate(90deg)}
+.sbb-tree-open svg{width:12px;height:12px}
 .sbb-submenu-sep{height:.5px;margin:4px 2px;background:var(--dsw-alias-border-l1)}
 .sbb-column-mode{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font:inherit;cursor:pointer}
 .sbb-column-mode:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
@@ -302,6 +320,11 @@ window.__ModuleLoader__.load({
       return chain
     }
 
+    function Chevron() {
+      return h('svg', { viewBox: '0 0 12 12', fill: 'none', width: 12, height: 12, 'aria-hidden': true },
+        h('path', { d: 'M4.5 2.5 8 6l-3.5 3.5', stroke: 'currentColor', strokeWidth: '1.2', strokeLinecap: 'round', strokeLinejoin: 'round' }))
+    }
+
     function OpenArrow() {
       return h('svg', { viewBox: '0 0 12 12', fill: 'none', width: 12, height: 12, 'aria-hidden': true },
         h('path', { d: 'M3 9 9 3M9 3H4.8M9 3v4.2', stroke: 'currentColor', strokeWidth: '1.2', strokeLinecap: 'round', strokeLinejoin: 'round' }))
@@ -318,30 +341,15 @@ window.__ModuleLoader__.load({
 
     /**
      * Header agent chain: main agent, first level, second level, and so on.
-     * Clicking a level opens its own menu — open that conversation, its running
-     * subagents, or its inactive subagents — and a row inside a column carries
-     * the same menu one level down.
+     * Clicking a level opens one panel: that level's own conversation, its
+     * running subtree, and its inactive children folded at the bottom.
      */
-    const CHAIN_MODE_KEY = 'dsh.subagent-board.chainClick'
-
-    /** Chain-segment click behavior: expand the running children, or open the menu first. */
-    function readChainMode() {
-      try {
-        return window.localStorage.getItem(CHAIN_MODE_KEY) === 'menu' ? 'menu' : 'columns'
-      } catch {
-        return 'columns'
-      }
-    }
-
-    function writeChainMode(mode) {
-      try { window.localStorage.setItem(CHAIN_MODE_KEY, mode) } catch { /* storage is optional */ }
-    }
+    const PANEL_WIDTH = 340
 
     function createChain(actions) {
       return function Chain(props) {
         const t = typeof props.t === 'function' ? props.t : (key) => key
         const sessionId = props.sessionId
-        const [chainMode, setChainMode] = React.useState(readChainMode)
         const projections = props.useSessions(state => state.projectionsBySession)
         const summaries = props.useSessions(state => state.byId)
         const statuses = typeof props.useSessionStatus === 'function'
@@ -355,35 +363,33 @@ window.__ModuleLoader__.load({
           () => ancestryOf(sessionId, summaries),
           [sessionId, summaries],
         )
-        const [menu, setMenu] = React.useState(null)
-        const [columns, setColumns] = React.useState(null)
+        const [panel, setPanel] = React.useState(null)
+        const [inactiveOpen, setInactiveOpen] = React.useState(false)
+        const [expanded, setExpanded] = React.useState(() => new Set())
+        const [collapsed, setCollapsed] = React.useState(() => new Set())
         const [now, setNow] = React.useState(() => Date.now())
-        const menuRef = React.useRef(null)
-        const columnsRef = React.useRef(null)
-        const stack = columns === null ? [] : columns.stack
-        const ticking = stack.some(column => childRows(catalogs, column.parentId)
-          .some(entry => entry.status === 'running'))
+        const panelRef = React.useRef(null)
+        const runningOf = id => childRows(catalogs, id)
+          .filter(entry => entry.mode !== 'external' && entry.status === 'running')
+        const settledOf = id => childRows(catalogs, id)
+          .filter(entry => entry.mode !== 'external' && entry.status !== 'running')
+        const ticking = panel !== null && runningOf(panel.id).length > 0
         React.useEffect(() => {
           if (!ticking) return undefined
           const timer = setInterval(() => { setNow(Date.now()) }, 1000)
           return () => { clearInterval(timer) }
         }, [ticking])
-        // The level menu and the columns never stack; a click outside both
-        // closes whichever one is open.
         React.useEffect(() => {
-          if (menu === null && columns === null) return undefined
+          if (panel === null) return undefined
           const close = event => {
             if (!(event.target instanceof Node)) return
-            if (menuRef.current?.contains(event.target)) return
-            if (columnsRef.current?.contains(event.target)) return
-            setMenu(null)
-            setColumns(null)
+            if (panelRef.current?.contains(event.target)) return
+            setPanel(null)
           }
           const dismiss = event => {
             if (event.key !== 'Escape') return
             event.preventDefault()
-            setMenu(null)
-            setColumns(null)
+            setPanel(null)
           }
           document.addEventListener('pointerdown', close)
           document.addEventListener('keydown', dismiss)
@@ -391,7 +397,7 @@ window.__ModuleLoader__.load({
             document.removeEventListener('pointerdown', close)
             document.removeEventListener('keydown', dismiss)
           }
-        }, [menu, columns])
+        }, [panel])
         // A subagent Session has no trigger until its own catalog arrives, so
         // load it on mount; opening a level refreshes the same catalog again.
         React.useEffect(() => {
@@ -401,26 +407,11 @@ window.__ModuleLoader__.load({
         const ownEntries = childRows(catalogs, sessionId).filter(entry => entry.mode !== 'external')
         if (chain.length <= 1 && ownEntries.length === 0) return null
 
-        const countsOf = id => {
-          const rows = childRows(catalogs, id).filter(entry => entry.mode !== 'external')
-          return {
-            running: rows.filter(entry => entry.status === 'running').length,
-            settled: rows.filter(entry => entry.status !== 'running').length,
-          }
-        }
-        const anchorOf = element => {
-          const rect = element === undefined || element === null
-            ? undefined
-            : element.getBoundingClientRect()
-          if (rect === undefined) return { left: 16, top: 88 }
-          return {
-            left: Math.max(16, Math.min(rect.left, window.innerWidth - 220)),
-            top: rect.bottom + 4,
-          }
-        }
         const closeAll = () => {
-          setMenu(null)
-          setColumns(null)
+          setPanel(null)
+          setInactiveOpen(false)
+          setExpanded(new Set())
+          setCollapsed(new Set())
         }
         const openConversation = (parentId, entry) => {
           if (entry.mode === 'external') return
@@ -428,54 +419,55 @@ window.__ModuleLoader__.load({
           closeAll()
         }
         /**
-         * One menu shape for a chain level and for a row in a column: jump to
-         * that conversation, or grow its running or settled children one column
-         * further right. A column row remembers its index so the new column
-         * replaces the ones to its right instead of the whole overlay.
+         * Keep the panel inside the viewport: clamp horizontally, and flip it
+         * above the trigger when it would overflow the bottom edge.
          */
-        const openLevelMenu = (id, label, element, option) => {
+        const placementOf = element => {
+          const rect = element === undefined || element === null ? undefined : element.getBoundingClientRect()
+          const width = Math.min(PANEL_WIDTH, window.innerWidth - 32)
+          const maxHeight = Math.min(520, window.innerHeight - 32)
+          const left = rect === undefined
+            ? 16
+            : Math.min(Math.max(16, rect.left), Math.max(16, window.innerWidth - width - 16))
+          const below = rect === undefined ? 88 : rect.bottom + 4
+          const top = rect !== undefined && below + maxHeight > window.innerHeight - 16
+            ? Math.max(16, rect.top - maxHeight - 4)
+            : below
+          return { left, top, width, maxHeight }
+        }
+        const openPanel = (id, label, element, open) => {
           actions.refreshSession(id)
-          const point = anchorOf(element)
-          setMenu({
-            id,
-            label,
-            left: point.left,
-            top: point.top,
-            columnIndex: option?.columnIndex,
-            open: option?.open,
-            origin: option?.origin,
-            tree: false,
+          setInactiveOpen(false)
+          setExpanded(new Set())
+          setCollapsed(new Set())
+          setPanel({ id, label, ...placementOf(element), open })
+        }
+        /** The running subtree opens two levels by default; either side can be toggled. */
+        const isOpen = (entry, depth, runningMode) => {
+          if (!runningMode) return expanded.has(entry.id)
+          if (collapsed.has(entry.id)) return false
+          return depth + 1 < 2 || expanded.has(entry.id)
+        }
+        const toggleNode = (entry, depth, runningMode) => {
+          const open = isOpen(entry, depth, runningMode)
+          setExpanded(current => {
+            const next = new Set(current)
+            if (open) next.delete(entry.id)
+            else next.add(entry.id)
+            return next
           })
+          setCollapsed(current => {
+            const next = new Set(current)
+            if (open && runningMode && depth + 1 < 2) next.add(entry.id)
+            else next.delete(entry.id)
+            return next
+          })
+          actions.refreshSession(entry.id)
         }
         const openLevel = (node, element) => {
-          actions.refreshSession(node.id)
-          if (chainMode === 'columns') {
-            const point = anchorOf(element)
-            setMenu(null)
-            setColumns({ left: point.left, top: point.top, stack: [{ parentId: node.id, mode: 'running' }] })
-            return
-          }
-          openLevelMenu(node.id, node.title, element, {
-            origin: 'chain',
-            open: () => { if (node.id !== sessionId) actions.openSession(node.id) },
+          openPanel(node.id, node.title, element, () => {
+            if (node.id !== sessionId) actions.openSession(node.id)
           })
-        }
-        const openRow = (columnIndex, parentId, entry, element) => {
-          openLevelMenu(entry.id, titleOf(entry, summaries?.[entry.id]).primary, element, {
-            open: () => openConversation(parentId, entry),
-            columnIndex,
-            origin: 'row',
-          })
-        }
-        const showColumn = mode => {
-          if (menu === null) return
-          const next = { parentId: menu.id, mode }
-          const anchor = { left: menu.left, top: menu.top }
-          const index = menu.columnIndex
-          setMenu(null)
-          setColumns(previous => previous === null || index === undefined
-            ? { ...anchor, stack: [next] }
-            : { ...previous, stack: [...previous.stack.slice(0, index + 1), next] })
         }
 
         const limit = 4
@@ -494,7 +486,7 @@ window.__ModuleLoader__.load({
               className: 'sbb-chain-seg',
               'aria-current': node.id === sessionId ? 'page' : undefined,
               'aria-haspopup': 'menu',
-              'aria-expanded': menu !== null && menu.id === node.id,
+              'aria-expanded': panel !== null && panel.id === node.id,
               title: node.title,
               onClick: event => { openLevel(node, event.currentTarget) },
             },
@@ -508,204 +500,133 @@ window.__ModuleLoader__.load({
           return h(React.Fragment, { key: node === null ? 'gap' : node.id }, separator, body)
         })
 
-        const counts = menu === null ? null : countsOf(menu.id)
-        const canOpen = menu !== null && menu.id !== sessionId
-        // The active subtree shown inside the menu: direct children and their
-        // own running children, two levels deep, each row jumping to itself.
-        const treeRows = menu === null || menu.tree !== true ? [] : (() => {
+        const canOpen = panel !== null && panel.id !== sessionId
+        const settledCount = panel === null ? 0 : settledOf(panel.id).length
+        /** One row of the panel: a dot, its title and metrics, then its own controls. */
+        const rowOf = (entry, parentId, depth, runningMode) => {
+          const summary = summaries?.[entry.id]
+          const titled = titleOf(entry, summary)
+          const parts = []
+          if (titled.detail !== undefined) parts.push(titled.detail)
+          parts.push(modeLabel(entry, t))
+          parts.push(statusLabel(entry.status, t))
+          const tokens = tokenTotal(summary?.projectionValues?.tokenUsage)
+          if (tokens !== undefined) parts.push(formatTokens(tokens, t))
+          const ms = durationOf(summary, entry.status === 'running', now)
+          if (ms !== undefined) parts.push(formatDuration(ms, t))
+          const kids = runningMode
+            ? runningOf(entry.id)
+            : childRows(catalogs, entry.id).filter(item => item.mode !== 'external')
+          const canExpand = kids.length > 0
+          const open = canExpand && isOpen(entry, depth, runningMode)
+          const primary = () => {
+            if (!runningMode && canExpand) {
+              toggleNode(entry, depth, runningMode)
+              return
+            }
+            openConversation(parentId, entry)
+          }
+          return h('div', {
+            key: (runningMode ? 'r:' : 's:') + entry.id,
+            className: 'sbb-tree-item',
+            style: { paddingLeft: 2 + depth * 14 },
+          },
+          h('button', {
+            type: 'button',
+            role: 'menuitem',
+            className: 'sbb-tree-row',
+            onClick: primary,
+          },
+          h('span', { className: 'sbb-dot-slot' }, h(Dot, { status: entry.status })),
+          h('span', { className: 'sbb-content' },
+            h('span', { className: 'sbb-label' }, titled.primary),
+            h('span', { className: 'sbb-sub' }, parts.join(' \u00B7 ')))),
+          canExpand && h('button', {
+            type: 'button',
+            className: 'sbb-tree-toggle' + (open ? ' sbb-tree-toggle-open' : ''),
+            'aria-label': t(open ? 'tree.collapse' : 'tree.expand', { label: titled.primary }),
+            title: t(open ? 'tree.collapse' : 'tree.expand', { label: titled.primary }),
+            onClick: () => { toggleNode(entry, depth, runningMode) },
+          }, h(Chevron)),
+          !runningMode && h('button', {
+            type: 'button',
+            className: 'sbb-tree-open',
+            'aria-label': t('open.session'),
+            title: t('open.session'),
+            onClick: () => { openConversation(parentId, entry) },
+          }, h(OpenArrow)))
+        }
+        // Running subtree: two levels by default, deeper on demand.
+        const runningRows = panel === null ? [] : (() => {
           const out = []
-          const guard = new Set([menu.id])
+          const guard = new Set([panel.id])
           const walk = (parentId, depth) => {
-            if (depth >= 2) return
-            for (const entry of childRows(catalogs, parentId)) {
-              if (entry.mode === 'external' || entry.status !== 'running' || guard.has(entry.id)) continue
+            for (const entry of runningOf(parentId)) {
+              if (guard.has(entry.id)) continue
               guard.add(entry.id)
-              out.push({ entry, parentId, depth })
-              walk(entry.id, depth + 1)
+              out.push(rowOf(entry, parentId, depth, true))
+              if (isOpen(entry, depth, true)) walk(entry.id, depth + 1)
             }
           }
-          walk(menu.id, 0)
+          walk(panel.id, 0)
           return out
         })()
-        const menuOverlay = menu === null ? null : createPortal(
+        // Inactive children stay folded until requested; their own subtree stays
+        // closed until that row is toggled.
+        const settledRows = panel === null || !inactiveOpen ? [] : (() => {
+          const out = []
+          const guard = new Set([panel.id])
+          const walk = (parentId, depth) => {
+            for (const entry of childRows(catalogs, parentId).filter(item => item.mode !== 'external')) {
+              if (guard.has(entry.id)) continue
+              if (depth === 0 && entry.status === 'running') continue
+              guard.add(entry.id)
+              out.push(rowOf(entry, parentId, depth, false))
+              if (isOpen(entry, depth, false)) walk(entry.id, depth + 1)
+            }
+          }
+          walk(panel.id, 0)
+          return out
+        })()
+        const panelOverlay = panel === null ? null : createPortal(
           h('div', {
-            ref: menuRef,
-            className: 'sbb-submenu' + (menu.tree === true ? ' sbb-submenu-wide' : ''),
-            role: 'menu',
-            'aria-label': t('menu.aria', { label: menu.label }),
-            style: { left: menu.left, top: menu.top },
-          },
-          menu.tree === true
-            ? [
-              h('div', { key: 'head', className: 'sbb-submenu-head' },
-                h('button', {
-                  type: 'button',
-                  className: 'sbb-submenu-back',
-                  'aria-label': t('tree.back'),
-                  title: t('tree.back'),
-                  onClick: () => setMenu({ ...menu, tree: false }),
-                }, '\u2039'),
-                h('span', { className: 'sbb-submenu-title' }, `${menu.label} \u203A ${t('tree.head')}`)),
-              treeRows.length === 0
-                ? h('p', { key: 'empty', className: 'sbb-empty' }, t('tree.empty'))
-                : treeRows.map(item => {
-                  const summary = summaries?.[item.entry.id]
-                  const titled = titleOf(item.entry, summary)
-                  const parts = []
-                  if (titled.detail !== undefined) parts.push(titled.detail)
-                  parts.push(modeLabel(item.entry, t))
-                  parts.push(statusLabel(item.entry.status, t))
-                  const tokens = tokenTotal(summary?.projectionValues?.tokenUsage)
-                  if (tokens !== undefined) parts.push(formatTokens(tokens, t))
-                  const ms = durationOf(summary, item.entry.status === 'running', now)
-                  if (ms !== undefined) parts.push(formatDuration(ms, t))
-                  return h('button', {
-                    key: item.entry.id,
-                    type: 'button',
-                    role: 'menuitem',
-                    className: 'sbb-tree-row',
-                    style: { paddingLeft: 6 + item.depth * 14 },
-                    onClick: () => { openConversation(item.parentId, item.entry) },
-                  },
-                  h('span', { className: 'sbb-dot-slot' }, h(Dot, { status: item.entry.status })),
-                  h('span', { className: 'sbb-content' },
-                    h('span', { className: 'sbb-label' }, titled.primary),
-                    h('span', { className: 'sbb-sub' }, parts.join(' \u00B7 '))))
-                }),
-            ]
-            : [
-              h('button', {
-                key: 'open',
-                type: 'button',
-                role: 'menuitem',
-                className: 'sbb-submenu-item' + (canOpen ? '' : ' sbb-submenu-item-disabled'),
-                disabled: !canOpen,
-                onClick: () => { if (canOpen) menu.open() },
-              }, t('menu.open')),
-              h('button', {
-                key: 'children',
-                type: 'button',
-                role: 'menuitem',
-                className: 'sbb-submenu-item' + (counts.running > 0 ? '' : ' sbb-submenu-item-disabled'),
-                disabled: counts.running === 0,
-                onClick: () => { if (counts.running > 0) setMenu({ ...menu, tree: true }) },
-              }, t('menu.children', { count: counts.running })),
-              h('button', {
-                key: 'inactive',
-                type: 'button',
-                role: 'menuitem',
-                className: 'sbb-submenu-item' + (counts.settled > 0 ? '' : ' sbb-submenu-item-disabled'),
-                disabled: counts.settled === 0,
-                onClick: () => { if (counts.settled > 0) showColumn('settled') },
-              }, t('menu.inactive', { count: counts.settled })),
-              menu.origin === 'chain' && chainMode === 'menu' && h(React.Fragment, { key: 'mode' },
-                h('div', { className: 'sbb-submenu-sep' }),
-                h('button', {
-                  type: 'button',
-                  role: 'menuitem',
-                  className: 'sbb-submenu-item',
-                  onClick: () => {
-                    writeChainMode('columns')
-                    setChainMode('columns')
-                    closeAll()
-                  },
-                }, t('chain.mode.toColumns'))),
-            ],
-          ),
-          document.body,
-        )
-
-        const columnsOverlay = columns === null ? null : createPortal(
-          h('div', {
-            ref: columnsRef,
-            className: 'sbb-columns',
+            ref: panelRef,
+            className: 'sbb-panel',
             role: 'dialog',
-            'aria-label': t('chain.aria'),
+            'aria-label': t('menu.aria', { label: panel.label }),
             style: {
-              left: Math.max(16, Math.min(columns.left, window.innerWidth - (stack.length * 260 + 14) - 16)),
-              top: columns.top,
+              left: panel.left,
+              top: panel.top,
+              width: panel.width,
+              maxHeight: panel.maxHeight,
             },
           },
-          stack.map((column, columnIndex) => {
-            const rows = childRows(catalogs, column.parentId)
-              .filter(entry => entry.mode !== 'external')
-              .filter(entry => column.mode === 'running'
-                ? entry.status === 'running'
-                : entry.status !== 'running')
-              .slice()
-              .sort((left, right) => statusRank(left.status) - statusRank(right.status))
-            const parentTitle = summaries?.[column.parentId]?.title ?? column.parentId
-            const activeId = stack[columnIndex + 1]?.parentId
-            return h('div', { key: column.parentId + ':' + String(columnIndex), className: 'sbb-column' },
-              h('div', { className: 'sbb-column-head' },
-                h('button', {
-                  type: 'button',
-                  className: 'sbb-column-title',
-                  title: parentTitle,
-                  onClick: () => {
-                    if (column.parentId === sessionId) return
-                    actions.openSession(column.parentId)
-                    closeAll()
-                  },
-                }, parentTitle),
-                h('span', { className: 'sbb-column-count' }, t('count', { count: rows.length })),
-                columnIndex === 0 && h('button', {
-                  type: 'button',
-                  className: 'sbb-column-mode',
-                  title: t('chain.mode.title'),
-                  'aria-label': t('chain.mode.toMenu'),
-                  onClick: () => {
-                    writeChainMode('menu')
-                    setChainMode('menu')
-                    closeAll()
-                  },
-                }, '\u21C4')),
-              h('div', { className: 'sbb-column-body', role: 'menu' },
-                rows.length === 0
-                  ? h('p', { className: 'sbb-empty' }, catalogs[column.parentId]?.state === 'loading' ? t('column.loading') : t('column.empty'))
-                  : rows.map(entry => {
-                    const summary = summaries?.[entry.id]
-                    const titled = titleOf(entry, summary)
-                    const secondary = []
-                    if (titled.detail !== undefined) secondary.push(titled.detail)
-                    secondary.push(modeLabel(entry, t))
-                    secondary.push(statusLabel(entry.status, t))
-                    const tokens = tokenTotal(summary?.projectionValues?.tokenUsage)
-                    if (tokens !== undefined) secondary.push(formatTokens(tokens, t))
-                    const ms = durationOf(summary, entry.status === 'running', now)
-                    if (ms !== undefined) secondary.push(formatDuration(ms, t))
-                    return h('div', {
-                      key: entry.id,
-                      className: 'sbb-column-row' + (activeId === entry.id ? ' sbb-column-row-active' : ''),
-                    },
-                    h('button', {
-                      type: 'button',
-                      className: 'sbb-column-main',
-                      'aria-haspopup': 'menu',
-                      onClick: event => { openRow(columnIndex, column.parentId, entry, event.currentTarget) },
-                    },
-                    h('span', { className: 'sbb-dot-slot' }, h(Dot, { status: entry.status })),
-                    h('span', { className: 'sbb-content' },
-                      h('span', { className: 'sbb-label' }, titled.primary),
-                      h('span', { className: 'sbb-sub' }, secondary.join(' \u00B7 ')))),
-                    h('button', {
-                      type: 'button',
-                      className: 'sbb-column-open',
-                      'aria-label': t('open.session'),
-                      title: t('open.session'),
-                      onClick: () => { openConversation(column.parentId, entry) },
-                    }, h(OpenArrow)))
-                  })),
-            )
-          })),
+          h('button', {
+            type: 'button',
+            className: 'sbb-panel-open' + (canOpen ? '' : ' sbb-panel-open-disabled'),
+            disabled: !canOpen,
+            onClick: () => { if (canOpen) panel.open() },
+          }, t('menu.open')),
+          h('div', { className: 'sbb-panel-sep' }),
+          h('div', { className: 'sbb-panel-body', role: 'menu' },
+            runningRows.length === 0
+              ? h('p', { className: 'sbb-empty' }, t('tree.empty'))
+              : runningRows,
+            h('div', { className: 'sbb-panel-sep' }),
+            h('button', {
+              type: 'button',
+              className: 'sbb-panel-inactive' + (settledCount === 0 ? ' sbb-panel-inactive-disabled' : ''),
+              disabled: settledCount === 0,
+              onClick: () => { if (settledCount > 0) setInactiveOpen(value => !value) },
+            }, t('menu.inactive', { count: settledCount })),
+            settledRows.length > 0 && h('div', { role: 'menu' }, settledRows))),
           document.body,
         )
 
         return h(React.Fragment, null,
           h('style', { 'data-subagent-board': 'hide-native' }, HIDE_NATIVE),
           h('nav', { className: 'sbb-chain', 'aria-label': t('chain.aria') }, segments),
-          menuOverlay,
-          columnsOverlay,
+          panelOverlay,
         )
       }
     }

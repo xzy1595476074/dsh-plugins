@@ -395,70 +395,47 @@ assert(!texts().includes('11 个子智能体'), 'header does not show a total su
 assert(byClass('sbb-chain-seg').length === 1, 'root session shows only its own level')
 assert(textOf(byClass('sbb-chain-seg')[0]).includes('主智能体'), 'first segment carries the main-agent label')
 
-// ---------- default: chain click expands the running column ----------
+// ---------- root session: the panel opens directly ----------
 click(byClass('sbb-chain-seg')[0])
-assert(byClass('sbb-column').length === 1, 'chain click expands the running column directly')
-assert(byClass('sbb-submenu').length === 0, 'chain click does not open a menu in column mode')
-assert(byClass('sbb-column-row').length === 3, 'running column lists only running children')
-assert(textOf(byClass('sbb-column-count')[0]) === '3 个子智能体', 'column head keeps its own count')
+assert(byClass('sbb-panel').length === 1, 'chain click opens the panel directly')
+assert(byClass('sbb-submenu').length === 0, 'no intermediate menu is shown')
+const openItem = byClass('sbb-panel-open')[0]
+assert(textOf(openItem) === '进入对话', 'panel starts with the conversation entry')
+assert(openItem.props.disabled === true, 'current level cannot be re-opened')
 
-// row menu inside the column
-click(byClass('sbb-column-main')[0])
-let items = menuItems()
-assert(items.length === 3, 'row carries the three-item menu')
-assert(textOf(items[0]) === '进入对话', 'first item opens the conversation')
-assert(items[0].props.disabled === false, 'row conversation can be opened')
-assert(textOf(items[1]) === '子智能体 1', 'row menu counts its running children')
-assert(textOf(items[2]) === '不活跃 1', 'row menu counts its settled children')
+// running subtree: run0, its child, then run1 and run2
+const rows = byClass('sbb-tree-item')
+assert(rows.length === 4, 'running subtree shows two levels by default')
+assert(textOf(rows[1]).includes('子任务一'), 'the second level is nested under its parent')
 
-// the running item grows an indented tree inside the same menu
-click(items[1])
-const treeRows = byClass('sbb-tree-row')
-assert(treeRows.length === 2, 'children item shows the running subtree two levels deep')
-assert(byClass('sbb-submenu').length === 1, 'tree stays inside the same menu')
-assert(textOf(treeRows[0]).includes('子任务一'), 'tree lists the direct child first')
-assert(textOf(treeRows[1]).includes('孙任务'), 'tree nests the next level after it')
-click(treeRows[0])
-assert(calls.some(call => call[0] === 'ui.openSession' && call[1].childSessionId === 'sub1'), 'tree row opens its own conversation')
+// the inactive section stays folded
+assert(textOf(byClass('sbb-panel-inactive')[0]) === '不活跃 8', 'inactive count is folded at the bottom')
+assert(byClass('sbb-panel-inactive')[0].props.disabled === false, 'inactive section can be opened')
 
-// back returns to the three-item menu, then inactive opens its own layer
+// opening a running row jumps to that conversation
+click(byClass('sbb-tree-row')[0])
+assert(calls.some(call => call[0] === 'ui.openSession' && call[1].childSessionId === 'run0'), 'running row opens its conversation')
+assert(byClass('sbb-panel').length === 0, 'opening a conversation closes the panel')
+
+// reopening and expanding the inactive section
 click(byClass('sbb-chain-seg')[0])
-click(byClass('sbb-column-main')[0])
-items = menuItems()
-click(items[1])
-assert(byClass('sbb-tree-row').length === 2, 'tree opens again')
-click(byClass('sbb-submenu-back')[0])
-assert(menuItems().length === 3, 'back returns to the three-item menu')
-click(menuItems()[2])
-assert(byClass('sbb-column').length === 2, 'inactive opens a separate layer')
-assert(byClass('sbb-submenu').length === 0, 'inactive layer closes the menu')
+click(byClass('sbb-panel-inactive')[0])
+assert(byClass('sbb-tree-item').length === 12, 'inactive section expands its own rows')
+assert(textOf(byClass('sbb-tree-item')[4]).includes('d0'), 'inactive rows follow the running subtree')
 
-// arrow on a row opens that conversation directly
-click(byClass('sbb-chain-seg')[0])
-const arrow = byClass('sbb-column-open')[0]
-click(arrow)
-assert(calls.some(call => call[0] === 'ui.openSession' && call[1].childSessionId === 'run0'), 'row arrow opens the child conversation')
+// an inactive row opens its conversation through the arrow
+click(byClass('sbb-tree-open')[0])
+assert(calls.some(call => call[0] === 'ui.openSession' && call[1].childSessionId === 'done0'), 'inactive arrow opens its conversation')
 
-// Escape closes the column layer
+// collapsing the inactive section again
 click(byClass('sbb-chain-seg')[0])
+click(byClass('sbb-panel-inactive')[0])
+click(byClass('sbb-panel-inactive')[0])
+assert(byClass('sbb-tree-item').length === 4, 'inactive section folds back')
+
+// Escape closes the panel
 dispatch('keydown', document.body)
-assert(byClass('sbb-column').length === 0, 'Escape closes the column layer')
-
-// ---------- menu mode via the column-head switch ----------
-boot(registered, props('root'))
-click(byClass('sbb-chain-seg')[0])
-assert(byClass('sbb-column').length === 1, 'column opens before the switch')
-click(byClass('sbb-column-mode')[0])
-assert(fakeWindow.localStorage.getItem('dsh.subagent-board.chainClick') === 'menu', 'switch is remembered')
-assert(byClass('sbb-column').length === 0, 'switch closes the column layer')
-click(byClass('sbb-chain-seg')[0])
-items = menuItems()
-assert(items.length === 4, 'menu mode shows the three items plus the switch')
-assert(textOf(items[3]) === '链段点击：改为展开列表', 'switch names the other behavior')
-click(menuItems()[3])
-assert(fakeWindow.localStorage.getItem('dsh.subagent-board.chainClick') === 'columns', 'switching back is remembered')
-click(byClass('sbb-chain-seg')[0])
-assert(byClass('sbb-column').length === 1, 'next chain click expands the column again')
+assert(byClass('sbb-panel').length === 0, 'Escape closes the panel')
 
 // ---------- subagent session ----------
 boot(registered, props('run0'))
@@ -466,15 +443,16 @@ const segments = byClass('sbb-chain-seg')
 assert(segments.length === 2, 'subagent session shows root and its own level')
 assert(textOf(segments[0]).includes('项目A'), 'root segment shows the main conversation')
 click(segments[0])
-assert(byClass('sbb-column').length === 1, 'root segment expands its running column')
-click(byClass('sbb-column-title')[0])
-assert(calls.some(call => call[0] === 'ui.openSession' && call[1] === 'root'), 'column head opens the main conversation')
+assert(byClass('sbb-panel').length === 1, 'root segment opens its own panel')
+assert(byClass('sbb-panel-open')[0].props.disabled === false, 'root conversation can be opened from a child session')
+click(byClass('sbb-panel-open')[0])
+assert(calls.some(call => call[0] === 'ui.openSession' && call[1] === 'root'), 'panel head opens the main conversation')
 
-// outside click closes the open layer
+// outside click closes the panel
 boot(registered, props('root'))
 click(byClass('sbb-chain-seg')[0])
-assert(byClass('sbb-column').length === 1, 'column opens again')
+assert(byClass('sbb-panel').length === 1, 'panel opens again')
 dispatch('pointerdown', document.body)
-assert(byClass('sbb-column').length === 0, 'outside pointer closes the column layer')
+assert(byClass('sbb-panel').length === 0, 'outside pointer closes the panel')
 
 console.log('\nALL PASS')
