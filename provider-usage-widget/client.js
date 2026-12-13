@@ -296,6 +296,11 @@ window.__ModuleLoader__.load({
     function formatPercent (value) {
       const number = Number(value)
       if (!Number.isFinite(number)) return '—'
+      if (number > 0 && number < 1) {
+        const small = Math.round(number * 100) / 100
+        if (small === 0) return '<0.01%'
+        return `${Number.isInteger(small) ? small : small.toFixed(2)}%`
+      }
       const rounded = Math.round(number * 10) / 10
       return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}%`
     }
