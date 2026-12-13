@@ -53,6 +53,7 @@ window.__ModuleLoader__.load({
       error: 'Could not read usage',
       total: 'Total',
       rolling: 'Rolling window',
+      fiveHour: '5 hours',
       weekly: 'This week',
       monthly: 'This month',
       daily: 'Today',
@@ -110,6 +111,7 @@ window.__ModuleLoader__.load({
       error: '读取用量失败',
       total: '累计',
       rolling: '滚动窗口',
+      fiveHour: '5 小时',
       weekly: '本周',
       monthly: '本月',
       daily: '今日',
@@ -370,7 +372,7 @@ window.__ModuleLoader__.load({
     }
 
     function windowLabel (window, t) {
-      const known = { rolling: 'rolling', weekly: 'weekly', monthly: 'monthly', daily: 'daily', lifetime: 'lifetime' }
+      const known = { rolling: 'rolling', 'five-hour': 'fiveHour', weekly: 'weekly', monthly: 'monthly', daily: 'daily', lifetime: 'lifetime' }
       return known[window.id] === undefined ? window.label : t(known[window.id])
     }
 
@@ -485,7 +487,12 @@ window.__ModuleLoader__.load({
       const level = levelOf(item)
       const goalText = formatGoal(item, item.goal)
       const resetText = formatReset(item.resetsAt, zh, t)
-      const segmentCount = item.id === 'weekly' ? 7 : item.id === 'monthly' ? 30 : 0
+      const monthlyParts = Number(item.periodDays)
+      const segmentCount = item.id === 'weekly'
+        ? 7
+        : item.id === 'monthly'
+          ? (Number.isFinite(monthlyParts) && monthlyParts > 0 ? Math.round(monthlyParts) : 30)
+          : 0
       const goalNumber = Number(item.goal)
       const hasScale = item.unit === 'percent' || showLimit || (Number.isFinite(goalNumber) && goalNumber > 0)
       const useSegments = segmentCount > 0 && hasScale

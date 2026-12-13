@@ -10,6 +10,12 @@ windows.
 - **OpenCode Go** — `GET https://opencode.ai/zen/go/v1/usage`: rolling, weekly,
   and monthly percentages with the provider's own reset times. The API reports
   percentages, not dollar amounts, so the card shows percentages.
+- **Command Code** — `GET https://api.commandcode.ai/alpha/billing/credits`,
+  `/alpha/usage/summary`, and `/alpha/billing/subscriptions`: 5-hour, weekly,
+  and monthly percentages with reset times. The monthly cap is derived from
+  remaining monthly credits plus credits used this billing period, because the
+  credits endpoint does not return the cap directly. Remaining credits and the
+  plan name are shown as facts.
 - **OpenRouter** — `GET https://openrouter.ai/api/v1/key` and `/credits`:
   daily, weekly, and monthly spend, plus credit and key-limit facts.
 - **DeepSeek** — the API-key route reads `GET https://api.deepseek.com/user/balance`;
@@ -24,8 +30,9 @@ windows.
 - **Anything else** — the card states that no official usage endpoint is
   implemented. It does not fall back to local token estimates.
 
-Weekly and monthly percentage windows are drawn as **7 and 30 segments**. The
-shapes show how many shares of the quota are used at a glance: a week with 24%
+Weekly and monthly percentage windows are drawn as **7 and 30 segments** (the
+monthly count follows the provider's actual period, so Command Code shows 31).
+The shapes show how many shares of the quota are used at a glance: a week with 24%
 fills about 1.7 of 7 segments, a month with 12% fills about 3.6 of 30. The row
 label says `7 份` / `30 份` so the split is explicit, while the exact percentage
 stays beside it. The cells are proportional shares of the provider's quota, not

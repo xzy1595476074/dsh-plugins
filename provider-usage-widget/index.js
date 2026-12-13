@@ -28,6 +28,7 @@ const KNOWN_LABELS = {
   'deepseek-account': 'DeepSeek Account',
   'deepseek': 'DeepSeek',
   'openrouter': 'OpenRouter',
+  'command-code': 'Command Code',
   'anthropic': 'Anthropic',
   'openai': 'OpenAI',
 }
@@ -209,6 +210,7 @@ function chooseAdapter (id, profile, defaultBaseURL) {
     : defaultBaseURL
   const host = hostOf(baseURL)
   if (id === 'opencode-go' || host === 'opencode.ai' || host.endsWith('.opencode.ai')) return 'opencode-go'
+  if (id === 'command-code' || id === 'commandcode' || host === 'api.commandcode.ai' || host.endsWith('.commandcode.ai')) return 'commandcode'
   if (id === 'openrouter' || host === 'openrouter.ai' || host.endsWith('.openrouter.ai')) return 'openrouter'
   if (id === 'deepseek-account') return 'deepseek-account-balance'
   if (id === 'deepseek' || id === 'deepseek-official' || host === 'api.deepseek.com') return 'deepseek-balance'
@@ -226,6 +228,7 @@ async function resolveApiKey (ctx, profile, providerId, adapter) {
   const refs = []
   if (typeof profile?.apiKeyEnv === 'string' && profile.apiKeyEnv.length > 0) refs.push(profile.apiKeyEnv)
   if (providerId === 'opencode-go') refs.push('OPENCODE_GO_API_KEY', 'OPENCODE_API_KEY')
+  if (providerId === 'command-code' || providerId === 'commandcode') refs.push('COMMAND_CODE_API_KEY')
   if (providerId === 'openrouter') refs.push('OPENROUTER_API_KEY')
   if (providerId === 'deepseek' || providerId === 'deepseek-official') refs.push('DEEPSEEK_API_KEY')
   if (adapter === 'deepseek-balance') refs.push('DEEPSEEK_API_KEY')
@@ -296,7 +299,7 @@ function windowPercent (used, limit) {
   return undefined
 }
 
-function percentWindow (id, label, entry) {
+function percentWindow (id, label, entry, periodDays = WINDOW_PERIOD_DAYS[id]) {
   const percent = parsePercent(entry?.percent)
   if (percent === undefined) return undefined
   return {
@@ -308,7 +311,7 @@ function percentWindow (id, label, entry) {
     percent,
     resetsAt: typeof entry?.resetsAt === 'string' ? entry.resetsAt : undefined,
     providerStatus: typeof entry?.status === 'string' ? entry.status : undefined,
-    ...(WINDOW_PERIOD_DAYS[id] === undefined ? {} : { periodDays: WINDOW_PERIOD_DAYS[id] }),
+    ...(periodDays === undefined ? {} : { periodDays }),
   }
 }
 
@@ -605,6 +608,145 @@ async function fetchDeepseekAccountBalance (ctx) {
   }
 }
 
+function commandcodeOrigin (baseURL) {
+  const fallback = 'https://api.commandcode.ai'
+  if (typeof baseURL !== 'string' || baseURL.length === 0) return fallback
+  try {
+    return new URL(baseURL).origin
+  } catch {
+    return fallback
+  }
+}
+
+function commandcodePlanLabel (planId) {
+  if (typeof planId !== 'string' || planId.length === 0) return ''
+  if (planId.includes('pro')) return 'Pro'
+  if (planId.includes('goat')) return 'GOAT'
+  if (planId.includes('max')) return 'Max'
+  if (planId.includes('go')) return 'Go'
+  return planId
+}
+
+function commandcodeResetIso (value) {
+  const number = Number(value)
+  if (Number.isFinite(number) && number > 0) return new Date(number).toISOString()
+  return typeof value === 'string' ? value : undefined
+}
+
+function commandcodePercent (used, cap) {
+  const amount = finite(used)
+  const limit = finite(cap)
+  if (amount === undefined || limit === undefined || limit <= 0) return undefined
+  return (amount / limit) * 100
+}
+
+async function fetchCommandcode ({ key, baseURL, signal }) {
+  const origin = commandcodeOrigin(baseURL)
+  const creditsUrl = `${origin}/alpha/billing/credits`
+  const summaryUrl = `${origin}/alpha/usage/summary`
+  const subscriptionUrl = `${origin}/alpha/billing/subscriptions`
+  const [creditsResult, summaryResult, subscriptionResult] = await Promise.all([
+    fetchJson(creditsUrl, { headers: authHeaders(key), signal }),
+    fetchJson(summaryUrl, { headers: authHeaders(key), signal }),
+    fetchJson(subscriptionUrl, { headers: authHeaders(key), signal }),
+  ])
+
+  if (!creditsResult.ok || creditsResult.data === null || typeof creditsResult.data !== 'object') {
+    return {
+      status: 'error',
+      message: text(
+        `Command Code 额度接口返回 HTTP ${creditsResult.status ?? 'error'}。`,
+        `The Command Code credits endpoint returned HTTP ${creditsResult.status ?? 'error'}.`,
+      ),
+      source: creditsUrl,
+    }
+  }
+
+  const credits = creditsResult.data.credits ?? {}
+  const limits = creditsResult.data.windowLimits ?? {}
+  const fiveHour = limits.fiveHour ?? {}
+  const weekly = limits.weekly ?? {}
+  const windows = []
+
+  const fiveHourPercent = commandcodePercent(fiveHour.used, fiveHour.cap)
+  if (fiveHourPercent !== undefined) {
+    windows.push(percentWindow('five-hour', '5 小时', {
+      percent: fiveHourPercent,
+      resetsAt: commandcodeResetIso(fiveHour.resetAt),
+      status: fiveHour.exceeded === true ? 'exceeded' : 'ok',
+    }))
+  }
+
+  const weeklyPercent = commandcodePercent(weekly.used, weekly.cap)
+  if (weeklyPercent !== undefined) {
+    windows.push(percentWindow('weekly', '本周', {
+      percent: weeklyPercent,
+      resetsAt: commandcodeResetIso(weekly.resetAt),
+      status: weekly.exceeded === true ? 'exceeded' : 'ok',
+    }, 7))
+  }
+
+  const summary = summaryResult.ok && summaryResult.data !== null && typeof summaryResult.data === 'object'
+    ? summaryResult.data
+    : null
+  const subscription = subscriptionResult.ok && subscriptionResult.data !== null && typeof subscriptionResult.data === 'object'
+    ? (subscriptionResult.data.data ?? subscriptionResult.data)
+    : null
+  const remaining = finite(credits.monthlyCredits)
+  const usedMonthly = finite(summary?.totalMonthlyCredits) ?? finite(summary?.totalCost)
+  const monthlyCap = remaining !== undefined && usedMonthly !== undefined ? remaining + usedMonthly : undefined
+  const monthlyPercent = commandcodePercent(usedMonthly, monthlyCap)
+
+  let periodDays
+  if (subscription !== null) {
+    const start = Date.parse(subscription.currentPeriodStart)
+    const end = Date.parse(subscription.currentPeriodEnd)
+    if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
+      periodDays = Math.max(1, Math.round((end - start) / 86_400_000))
+    }
+  }
+
+  if (monthlyPercent !== undefined) {
+    windows.push(percentWindow('monthly', '本月', {
+      percent: monthlyPercent,
+      resetsAt: typeof subscription?.currentPeriodEnd === 'string' ? subscription.currentPeriodEnd : undefined,
+      status: 'ok',
+    }, periodDays))
+  }
+
+  const extras = []
+  if (remaining !== undefined) {
+    extras.push({
+      label: text('剩余额度', 'Remaining credits'),
+      value: `$${remaining.toFixed(2)}`,
+    })
+  }
+  const plan = commandcodePlanLabel(subscription?.planId)
+  if (plan.length > 0) {
+    extras.push({ label: text('套餐', 'Plan'), value: plan })
+  }
+
+  return {
+    status: windows.length > 0 ? 'ok' : 'error',
+    ...(windows.length > 0 ? {} : {
+      message: text(
+        'Command Code 额度接口没有返回可用的 5 小时/周/月数据。',
+        'The Command Code credits endpoint returned no usable 5-hour/weekly/monthly data.',
+      ),
+    }),
+    windows,
+    extras,
+    source: creditsUrl,
+    capabilities: ['percent-windows', 'reset-times', 'credits'],
+    ...(monthlyPercent === undefined ? {
+      note: text(
+        '本月上限需要“剩余月度额度 + 本期已用”才能推算；当前缺少用量汇总，暂不显示本月百分比。',
+        'The monthly cap needs remaining monthly credits plus credits used this period; without the usage summary, the monthly percentage is hidden.',
+      ),
+    } : {}),
+  }
+}
+
 function gatewayBases (baseURL) {  const list = []
   if (typeof baseURL !== 'string' || baseURL.length === 0) return list
   try {
@@ -856,8 +998,10 @@ async function buildSnapshot (ctx, goalsState, requestedProvider, force) {
       ? await fetchOpenrouter({ key: credential.value, signal: undefined })
       : adapter === 'deepseek-balance'
         ? await fetchDeepseekBalance({ key: credential.value, baseURL, signal: undefined })
-        : adapter === 'deepseek-account-balance'
-          ? await fetchDeepseekAccountBalance(ctx)
+      : adapter === 'deepseek-account-balance'
+        ? await fetchDeepseekAccountBalance(ctx)
+        : adapter === 'commandcode'
+          ? await fetchCommandcode({ key: credential.value, baseURL, signal: undefined })
           : await fetchGateway({ key: credential.value, baseURL, signal: undefined })
 
   const providerGoals = goalsState.providers?.[providerId] || {}

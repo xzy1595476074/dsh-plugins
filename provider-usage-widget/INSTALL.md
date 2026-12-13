@@ -12,7 +12,7 @@
 
 ## 方式 A：tarball + `dsh` 命令行（推荐，目标机器有 dsh CLI 时）
 
-1. 在目标机器上把 tarball 放到任意目录，例如 `D:\dsh-plugins\provider-usage-widget-1.1.2.tgz`。
+1. 在目标机器上把 tarball 放到任意目录，例如 `D:\dsh-plugins\provider-usage-widget-1.2.0.tgz`。
 2. 如果目标机器已经装过同名旧版，先卸载：
 
    ```sh
@@ -22,7 +22,7 @@
 3. 安装（Desktop 应用的 profile 通常是 `desktop`）：
 
    ```sh
-   dsh plugin --profile desktop add "D:\dsh-plugins\provider-usage-widget-1.1.2.tgz"
+   dsh plugin --profile desktop add "D:\dsh-plugins\provider-usage-widget-1.2.0.tgz"
    ```
 
    如果目标不是 Desktop，把 `desktop` 换成实际 profile 名（`dsh web` 常见为 `web`）。
@@ -33,7 +33,7 @@ tarball 是标准 npm 包，pnpm 会把它安装到 profile 的 `node_modules`�
 
 ## 方式 B：源码目录 + Web 界面（目标机器没有 dsh CLI 时）
 
-1. 把 `provider-usage-widget-source-1.1.2.zip` 解压到目标机器，例如解压到 `D:\dsh-plugins`，会得到 `D:\dsh-plugins\provider-usage-widget`。
+1. 把 `provider-usage-widget-source-1.2.0.zip` 解压到目标机器，例如解压到 `D:\dsh-plugins`，会得到 `D:\dsh-plugins\provider-usage-widget`。
 2. 打开 DSH → 侧边栏 **Plugins** → **Add plugin**。
 3. 在输入框里填解压后**包含 `package.json` 的那层目录**的绝对路径，例如 `D:\dsh-plugins\provider-usage-widget`。
 4. 点 **Install**，然后刷新页面。
