@@ -56,7 +56,9 @@ window.__ModuleLoader__.load({
       .dnt-tab[data-active] { background: var(--dsw-alias-bg-layer-1); border-color: var(--dsw-alias-border-l1); color: var(--dsw-alias-label-primary); }
       .dnt-tab:focus-visible, .dnt-entry:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: -2px; }
       .dnt-tab-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-      .dnt-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--dsw-alias-state-success-primary); }
+      .dnt-spin { box-sizing: border-box; width: 10px; height: 10px; flex: none; border-radius: 50%; border: 1.5px solid var(--dsw-alias-border-l2); border-top-color: var(--dsw-alias-brand-primary); animation: dnt-spin 0.9s linear infinite; }
+      @keyframes dnt-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .dnt-spin { animation-duration: 2.4s; } }
       .dnt-entries { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; overflow: hidden; }
       .dnt-entry { display: inline-flex; align-items: center; height: 26px; flex: none; padding: 0 9px; border: 0.5px solid transparent; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
       .dnt-entry:hover { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
@@ -217,7 +219,10 @@ window.__ModuleLoader__.load({
               title,
               running: summary.running === true,
             };
-          });
+          })
+          // Running Sessions come first so a busy tab is never buried in the row;
+          // sort is stable, so each group keeps the workspace's own order.
+          .sort((left, right) => Number(right.running) - Number(left.running));
       }, [activeWorkspace, sessions, archived, currentId, t]);
 
       const openSession = (sessionId) => {
@@ -241,6 +246,9 @@ window.__ModuleLoader__.load({
       };
 
       const tabsRef = React.useRef(null);
+      // Reordering running tabs changes the row without changing its length,
+      // so key the scroll effect on the id order, not on tabs.length.
+      const tabOrder = tabs.map(tab => tab.id).join('\u0000');
       React.useEffect(() => {
         const element = tabsRef.current;
         if (element === null || currentId === undefined) return;
@@ -248,7 +256,7 @@ window.__ModuleLoader__.load({
         if (active !== null && typeof active.scrollIntoView === 'function') {
           active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }
-      }, [currentId, tabs.length]);
+      }, [currentId, tabOrder]);
 
       const onTabsWheel = (event) => {
         const element = event.currentTarget;
@@ -284,10 +292,13 @@ window.__ModuleLoader__.load({
             className: 'dnt-tab',
             'data-active': inConversation && tab.id === currentId ? 'true' : undefined,
             'aria-selected': inConversation && tab.id === currentId ? 'true' : 'false',
+            'aria-busy': tab.running ? 'true' : undefined,
             title: tab.title,
             onClick: () => { openSession(tab.id); },
           }, [
-            tab.running ? h('span', { key: 'dot', className: 'dnt-dot', title: t('running') }) : null,
+            tab.running
+              ? h('span', { key: 'spin', className: 'dnt-spin', title: t('running'), 'aria-hidden': true })
+              : null,
             h('span', { key: 'title', className: 'dnt-tab-title' }, tab.title),
           ]))),
         h('style', { key: 'style' }, CSS),
