@@ -36,11 +36,11 @@
       "versions": [
         {
           "version": "0.2.0",
-          "publishTimestamp": 1797231879,
+          "publishTimestamp": 1797241996,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "1aef5dcc31cbb3f2c59e656364302f1ad7247cf5",
+            "commit": "72bd2bbedac3b3e91c2e79e1d9066a82097ee7bb",
             "path": "dsh-cursor-projects"
           },
           "engines": {}
@@ -73,11 +73,11 @@
       "versions": [
         {
           "version": "1.3.0",
-          "publishTimestamp": 1797231879,
+          "publishTimestamp": 1797241996,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "1aef5dcc31cbb3f2c59e656364302f1ad7247cf5",
+            "commit": "72bd2bbedac3b3e91c2e79e1d9066a82097ee7bb",
             "path": "turn-finish-notifier"
           },
           "engines": {}
@@ -110,11 +110,11 @@
       "versions": [
         {
           "version": "1.2.0",
-          "publishTimestamp": 1797231879,
+          "publishTimestamp": 1797241996,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "1aef5dcc31cbb3f2c59e656364302f1ad7247cf5",
+            "commit": "72bd2bbedac3b3e91c2e79e1d9066a82097ee7bb",
             "path": "provider-usage-widget"
           },
           "engines": {
@@ -149,11 +149,11 @@
       "versions": [
         {
           "version": "1.1.0",
-          "publishTimestamp": 1797231879,
+          "publishTimestamp": 1797241996,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "1aef5dcc31cbb3f2c59e656364302f1ad7247cf5",
+            "commit": "72bd2bbedac3b3e91c2e79e1d9066a82097ee7bb",
             "path": "turn-visibility"
           },
           "engines": {}
@@ -186,11 +186,11 @@
       "versions": [
         {
           "version": "1.0.8",
-          "publishTimestamp": 1797231879,
+          "publishTimestamp": 1797241996,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "1aef5dcc31cbb3f2c59e656364302f1ad7247cf5",
+            "commit": "72bd2bbedac3b3e91c2e79e1d9066a82097ee7bb",
             "path": "subagent-board"
           },
           "engines": {}
@@ -223,11 +223,11 @@
       "versions": [
         {
           "version": "1.0.4",
-          "publishTimestamp": 1797231879,
+          "publishTimestamp": 1797241996,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "1aef5dcc31cbb3f2c59e656364302f1ad7247cf5",
+            "commit": "72bd2bbedac3b3e91c2e79e1d9066a82097ee7bb",
             "path": "top-nav-tabs"
           },
           "engines": {}
@@ -260,12 +260,49 @@
       "versions": [
         {
           "version": "1.1.2",
-          "publishTimestamp": 1797231879,
+          "publishTimestamp": 1797241996,
           "source": {
             "type": "git",
             "url": "https://github.com/xzy1595476074/dsh-plugins",
-            "commit": "1aef5dcc31cbb3f2c59e656364302f1ad7247cf5",
+            "commit": "72bd2bbedac3b3e91c2e79e1d9066a82097ee7bb",
             "path": "release-button"
+          },
+          "engines": {}
+        }
+      ]
+    },
+    {
+      "name": "@local/dsh-goal-anchor",
+      "title": {
+        "en": "Main goal anchor",
+        "zh": "主目标锚点"
+      },
+      "description": {
+        "en": "A floating panel that keeps the approved main goal and up to five subgoals in view. Organizers may request a goal change, but only the user can approve it.",
+        "zh": "浮窗常驻显示已批准的主目标和最多五条子任务；组织者只能申请改主目标，必须你批准才生效。"
+      },
+      "icon": "https://raw.githubusercontent.com/xzy1595476074/dsh-plugins/main/goal-anchor/icon.svg",
+      "author": "xzy1595476074",
+      "repository": {
+        "url": "https://github.com/xzy1595476074/dsh-plugins",
+        "directory": "goal-anchor"
+      },
+      "metadata": {
+        "keywords": [
+          "dsh",
+          "deepseek-harness",
+          "goal-anchor"
+        ]
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "publishTimestamp": 1797241996,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/xzy1595476074/dsh-plugins",
+            "commit": "72bd2bbedac3b3e91c2e79e1d9066a82097ee7bb",
+            "path": "goal-anchor"
           },
           "engines": {}
         }
