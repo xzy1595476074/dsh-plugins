@@ -77,6 +77,14 @@ const PLUGINS = [
       zh: '插件页里多一个「发布」页签：检查工作区、手填版本号，然后提交、推送、重建索引并等线上生效。',
     },
   },
+  {
+    dir: 'goal-anchor',
+    title: { en: 'Main goal anchor', zh: '主目标锚点' },
+    description: {
+      en: 'A floating panel that keeps the approved main goal and up to five subgoals in view. Organizers may request a goal change, but only the user can approve it.',
+      zh: '浮窗常驻显示已批准的主目标和最多五条子任务；组织者只能申请改主目标，必须你批准才生效。',
+    },
+  },
 ]
 
 function headCommit () {

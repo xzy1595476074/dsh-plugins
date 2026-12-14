@@ -1,0 +1,3 @@
+- insert:
+    - id: goal-anchor
+      name: '@local/dsh-goal-anchor'

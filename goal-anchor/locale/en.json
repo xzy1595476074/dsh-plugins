@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Main goal anchor",
+    "description": "Keeps the approved main goal and up to five second-level subgoals in a floating panel, so the user never loses the thread. Organizers may request a goal change, but only the user can approve it; each subgoal names its subagent and opens the organizer Session when clicked.",
+    "detail": "docs/DETAIL.md"
+  }
+}

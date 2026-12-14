@@ -13,12 +13,14 @@
 !/subagent-board/
 !/top-nav-tabs/
 !/release-button/
+!/goal-anchor/
 
 /tools/*
 !/tools/rail-switch/
 !/tools/asar.mjs
 !/tools/recover-original.mjs
 
+/goal-anchor/graph-probe.json
 **/node_modules/
 *.tgz
 *.log
