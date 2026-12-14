@@ -1,39 +1,38 @@
 /**
  * Host half of the goal-anchor bundle.
  *
- * Owns one record per working directory: the approved main goal, the
- * second-level subgoal list, and at most one pending request to change the
- * main goal. The Client module renders that record as a floating panel and
- * posts user decisions back through a same-origin route.
+ * One record per conversation: the approved main goal, its second-level
+ * subgoals, at most one pending request to change the goal, and the archive of
+ * finished goals and subgoals. Records live beside the working directory, so a
+ * conversation keeps its history with the project it belongs to.
  *
- * The record in `.dsh/goal-anchor/state.json` is authoritative; `.dsh/main-goal.md`
- * is a human-readable mirror. Agents never write either file directly: they read
- * and write through the tools registered here, and a pre-execute guard refuses
- * direct writes to the main goal.
+ * The record in `.dsh/goal-anchor/sessions/<sessionId>.json` is authoritative;
+ * the matching `.md` file is a human-readable mirror. Agents never write either
+ * file directly: they read and write through the tools registered here, and a
+ * pre-execute guard refuses direct writes.
  *
  * This bundle imports no `@deepseek-ai/*` package: a workspace-linked bundle
- * cannot resolve them, so the tool definitions and user messages are built by
- * hand from the shapes the registry documents.
+ * cannot resolve them, so tool definitions and user messages are built by hand
+ * from the shapes the registry documents.
  */
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
 export const name = 'goal-anchor'
-export const inject = ['connection', 'agents', 'tools', 'workingDirectory']
+export const inject = ['connection', 'agents', 'tools', 'workingDirectory', 'subagents']
 
-/** Exact route below `/api` that the floating panel reads and posts to. */
+/** Exact route below `/api` that the panel reads and posts to. */
 const ROUTE = '/api/goal-anchor/state'
 const STATE_DIR = '.dsh/goal-anchor'
-const STATE_FILE = 'state.json'
-const MIRROR_FILE = '.dsh/main-goal.md'
+const SESSIONS_DIR = '.dsh/goal-anchor/sessions'
 
 const MAX_SUBGOALS = 5
 const MAX_GOAL_CHARS = 4000
 const MAX_TITLE_CHARS = 120
 const MAX_RELATION_CHARS = 200
+const MAX_ARCHIVE = 500
 
-/** Render one tool value as the single text block the panel expects. */
 function outputOf(schema) {
   return {
     schema,
@@ -47,24 +46,34 @@ const STATE_OUTPUT = outputOf({
   additionalProperties: true,
 })
 
-/** Absolute directory holding the record for one working directory. */
-function stateDir(cwd) {
-  return join(cwd, STATE_DIR)
+function sessionDir(cwd) {
+  return join(cwd, SESSIONS_DIR)
 }
 
-function statePath(cwd) {
-  return join(stateDir(cwd), STATE_FILE)
+function statePath(cwd, sessionId) {
+  return join(sessionDir(cwd), `${sessionId}.json`)
 }
 
-function mirrorPath(cwd) {
-  return join(cwd, '.dsh', 'main-goal.md')
+function mirrorPath(cwd, sessionId) {
+  return join(sessionDir(cwd), `${sessionId}.md`)
 }
 
-/** Coerce a stored record into the shape this plugin relies on. */
+function emptyState() {
+  return {
+    goal: '',
+    revision: 0,
+    updatedAt: 0,
+    subgoals: [],
+    pending: null,
+    archive: [],
+  }
+}
+
 function normalizeState(raw) {
   const source = raw !== null && typeof raw === 'object' ? raw : {}
   const subgoals = Array.isArray(source.subgoals) ? source.subgoals : []
   const pending = source.pending !== null && typeof source.pending === 'object' ? source.pending : null
+  const archive = Array.isArray(source.archive) ? source.archive : []
   return {
     goal: typeof source.goal === 'string' ? source.goal : '',
     revision: Number.isSafeInteger(source.revision) ? source.revision : 0,
@@ -77,6 +86,7 @@ function normalizeState(raw) {
         relation: typeof entry.relation === 'string' ? entry.relation : '',
         agent: typeof entry.agent === 'string' ? entry.agent : '',
         sessionId: typeof entry.sessionId === 'string' ? entry.sessionId : '',
+        conversationId: typeof entry.conversationId === 'string' ? entry.conversationId : '',
       })),
     pending: pending !== null && typeof pending.goal === 'string'
       ? {
@@ -86,18 +96,27 @@ function normalizeState(raw) {
         sessionId: typeof pending.sessionId === 'string' ? pending.sessionId : '',
       }
       : null,
+    archive: archive
+      .filter((entry) => entry !== null && typeof entry === 'object')
+      .slice(-MAX_ARCHIVE)
+      .map((entry) => ({
+        kind: entry.kind === 'goal' ? 'goal' : 'subgoal',
+        title: typeof entry.title === 'string' ? entry.title : '',
+        agent: typeof entry.agent === 'string' ? entry.agent : '',
+        goalTitle: typeof entry.goalTitle === 'string' ? entry.goalTitle : '',
+        completedAt: Number.isFinite(entry.completedAt) ? entry.completedAt : 0,
+      })),
   }
 }
 
-async function readState(cwd) {
+async function readState(cwd, sessionId) {
   try {
-    return normalizeState(JSON.parse(await readFile(statePath(cwd), 'utf8')))
+    return normalizeState(JSON.parse(await readFile(statePath(cwd, sessionId), 'utf8')))
   } catch {
-    return normalizeState(null)
+    return emptyState()
   }
 }
 
-/** Render the human-readable mirror next to the authoritative record. */
 function mirrorText(state) {
   const lines = [
     '# 主目标',
@@ -106,7 +125,7 @@ function mirrorText(state) {
     '',
     `修订号：${String(state.revision)}`,
     '',
-    '## 二级子任务',
+    '## 子任务',
   ]
   if (state.subgoals.length === 0) {
     lines.push('', '（暂无）')
@@ -115,25 +134,31 @@ function mirrorText(state) {
       lines.push('', `- ${entry.title}（负责子智能体：${entry.agent}）`)
     }
   }
+  if (state.archive.length > 0) {
+    lines.push('', '## 已完成')
+    for (const entry of state.archive) {
+      if (entry.kind === 'goal') lines.push('', `- 「${entry.title}」`)
+      else lines.push(`  - ${entry.title}（${entry.agent}）`)
+    }
+  }
   lines.push('', '> 本文件由 goal-anchor 插件根据已批准的记录生成，直接编辑不会生效。')
   return `${lines.join('\n')}\n`
 }
 
-async function writeState(cwd, state) {
-  await mkdir(stateDir(cwd), { recursive: true })
-  await writeFile(statePath(cwd), `${JSON.stringify(state, null, 2)}\n`, 'utf8')
-  await mkdir(join(cwd, '.dsh'), { recursive: true })
-  await writeFile(mirrorPath(cwd), mirrorText(state), 'utf8')
+async function writeState(cwd, sessionId, state) {
+  await mkdir(sessionDir(cwd), { recursive: true })
+  await writeFile(statePath(cwd, sessionId), `${JSON.stringify(state, null, 2)}\n`, 'utf8')
+  await writeFile(mirrorPath(cwd, sessionId), mirrorText(state), 'utf8')
 }
 
 /** Whether one tool call targets a file this plugin owns. */
 function isOwnedTarget(cwd, candidate) {
   if (typeof candidate !== 'string' || candidate === '') return false
   const absolute = resolve(cwd, candidate)
-  return absolute === mirrorPath(cwd) || absolute === statePath(cwd)
+  const dir = sessionDir(cwd)
+  return absolute.startsWith(dir)
 }
 
-/** One short sentence: no newline and at most one terminator, at the end. */
 function isSingleSentence(text) {
   const trimmed = text.trim()
   if (trimmed === '') return false
@@ -148,14 +173,12 @@ function httpJson(value, status = 200) {
   })
 }
 
-/** Deep-freeze a message the way the LLM package does before publication. */
 function freezeDeep(value) {
   if (value === null || typeof value !== 'object') return value
   for (const key of Object.keys(value)) freezeDeep(value[key])
   return Object.freeze(value)
 }
 
-/** Build one user message without importing the LLM package. */
 function userMessage(text) {
   return freezeDeep({
     id: randomUUID(),
@@ -165,58 +188,35 @@ function userMessage(text) {
   })
 }
 
-/** Working directory the floating panel was last shown for. */
-let lastKnownCwd
-
-/** Resolve the working directory one request is about. */
-function requestCwd(ctx, sessionId, explicit) {
-  if (typeof explicit === 'string' && explicit.trim() !== '') {
-    const cwd = resolve(explicit.trim())
-    lastKnownCwd = cwd
-    return cwd
-  }
-  if (typeof sessionId === 'string' && sessionId !== '') {
-    const agent = ctx.agents.get(sessionId)
-    if (agent !== undefined) {
-      try {
-        const cwd = ctx.workingDirectory.get(agent.session)
-        lastKnownCwd = cwd
-        return cwd
-      } catch {
-        /* fall through */
-      }
-    }
-  }
-  // The panel lives in the frame-wide overlay, which carries no session, so the
-  // last directory seen wins; otherwise take the first live agent's directory.
-  if (lastKnownCwd !== undefined) return lastKnownCwd
+/** The conversation (root session) an agent belongs to. */
+function conversationOf(ctx, agent) {
   try {
-    for (const agent of ctx.agents.list()) {
-      try {
-        const cwd = ctx.workingDirectory.get(agent.session)
-        lastKnownCwd = cwd
-        return cwd
-      } catch {
-        /* try the next live agent */
-      }
-    }
+    const subagents = ctx.get('subagents')
+    if (subagents !== undefined) return subagents.rootOf(agent)
   } catch {
-    /* fall through to the default directory */
+    /* fall back to the agent itself */
   }
-  return ctx.workingDirectory.defaultDirectory
+  return agent
 }
 
-/** Wake the subagent-tree root so the total organizer re-reads an updated main goal. */
+/** Resolve cwd + conversation for one live session id. */
+function contextOf(ctx, sessionId) {
+  const agent = typeof sessionId === 'string' ? ctx.agents.get(sessionId) : undefined
+  if (agent === undefined) return undefined
+  try {
+    const cwd = ctx.workingDirectory.get(agent.session)
+    const conversation = conversationOf(ctx, agent)
+    return { cwd, conversationId: String(conversation.id) }
+  } catch {
+    return undefined
+  }
+}
+
+/** Wake the conversation root so the total organizer re-reads a changed goal. */
 function wakeRoot(ctx, sessionId, text) {
   const agent = typeof sessionId === 'string' ? ctx.agents.get(sessionId) : undefined
   if (agent === undefined) return
-  let root = agent
-  try {
-    const subagents = ctx.get('subagents')
-    if (subagents !== undefined) root = subagents.rootOf(agent)
-  } catch {
-    /* keep the calling agent */
-  }
+  const root = conversationOf(ctx, agent)
   try {
     root.followup(userMessage(text))
   } catch {
@@ -231,11 +231,13 @@ export function apply(ctx) {
     requestBody: 'buffered',
     fetch: async (request) => {
       const url = new URL(request.url)
+
       if (request.method === 'GET') {
-        const sessionId = url.searchParams.get('sessionId') ?? undefined
-        const cwd = requestCwd(ctx, sessionId, url.searchParams.get('cwd'))
-        const state = await readState(cwd)
-        return httpJson({ ok: true, cwd, state })
+        const sessionId = url.searchParams.get('sessionId') ?? ''
+        const context = contextOf(ctx, sessionId)
+        if (context === undefined) return httpJson({ ok: false, error: '这个对话没有活动的智能体' }, 404)
+        const state = await readState(context.cwd, context.conversationId)
+        return httpJson({ ok: true, cwd: context.cwd, sessionId: context.conversationId, state })
       }
 
       let body
@@ -247,60 +249,80 @@ export function apply(ctx) {
       if (body === null || typeof body !== 'object') {
         return httpJson({ ok: false, error: '请求体必须是对象' }, 400)
       }
-      const sessionId = typeof body.sessionId === 'string' ? body.sessionId : undefined
-      const cwd = requestCwd(ctx, sessionId, body.cwd)
-      const state = await readState(cwd)
+
+      const sessionId = typeof body.sessionId === 'string' ? body.sessionId : ''
+      const context = contextOf(ctx, sessionId)
+
+      if (typeof body.action === 'string' && body.action === 'diag') {
+        const stage = typeof body.stage === 'string' ? body.stage : 'unknown'
+        const message = typeof body.message === 'string' ? body.message : ''
+        const cwd = context?.cwd ?? ctx.workingDirectory.defaultDirectory
+        try {
+          await mkdir(join(cwd, STATE_DIR), { recursive: true })
+          await writeFile(join(cwd, STATE_DIR, 'diag.log'), `${new Date().toISOString()} [${stage}] ${message}\n`, { encoding: 'utf8', flag: 'a' })
+        } catch {
+          /* diagnostics must never fail the caller */
+        }
+        return httpJson({ ok: true })
+      }
+
+      if (context === undefined) return httpJson({ ok: false, error: '这个对话没有活动的智能体' }, 404)
+      const { cwd, conversationId } = context
+      const state = await readState(cwd, conversationId)
       const action = typeof body.action === 'string' ? body.action : ''
 
       if (action === 'set-goal') {
         const goal = typeof body.goal === 'string' ? body.goal.trim() : ''
         if (goal === '') return httpJson({ ok: false, error: '主目标不能为空' }, 400)
         if (goal.length > MAX_GOAL_CHARS) return httpJson({ ok: false, error: `主目标超过 ${String(MAX_GOAL_CHARS)} 字` }, 400)
-        const next = {
-          ...state,
-          goal,
-          revision: state.revision + 1,
-          updatedAt: Date.now(),
-          pending: null,
-        }
-        await writeState(cwd, next)
+        const next = { ...state, goal, revision: state.revision + 1, updatedAt: Date.now(), pending: null }
+        await writeState(cwd, conversationId, next)
         wakeRoot(ctx, sessionId, `用户更新了主目标，请重新校准当前计划：${goal}`)
-        return httpJson({ ok: true, cwd, state: next })
+        return httpJson({ ok: true, sessionId: conversationId, state: next })
       }
 
       if (action === 'approve') {
         if (state.pending === null) return httpJson({ ok: false, error: '没有待批准的修改' }, 409)
-        const next = {
-          ...state,
-          goal: state.pending.goal,
-          revision: state.revision + 1,
-          updatedAt: Date.now(),
-          pending: null,
-        }
-        await writeState(cwd, next)
+        const next = { ...state, goal: state.pending.goal, revision: state.revision + 1, updatedAt: Date.now(), pending: null }
+        await writeState(cwd, conversationId, next)
         wakeRoot(ctx, sessionId ?? state.pending.sessionId, `用户批准了主目标修改，请按新的主目标校准计划：${next.goal}`)
-        return httpJson({ ok: true, cwd, state: next })
+        return httpJson({ ok: true, sessionId: conversationId, state: next })
       }
 
       if (action === 'reject') {
         if (state.pending === null) return httpJson({ ok: false, error: '没有待批准的修改' }, 409)
         const next = { ...state, pending: null, updatedAt: Date.now() }
-        await writeState(cwd, next)
+        await writeState(cwd, conversationId, next)
         wakeRoot(ctx, sessionId ?? state.pending.sessionId, '用户驳回了主目标修改申请，请保持当前主目标不变。')
-        return httpJson({ ok: true, cwd, state: next })
+        return httpJson({ ok: true, sessionId: conversationId, state: next })
       }
 
-      if (action === 'diag') {
-        const stage = typeof body.stage === 'string' ? body.stage : 'unknown'
-        const message = typeof body.message === 'string' ? body.message : ''
-        const line = `${new Date().toISOString()} [${stage}] ${message}\n`
-        try {
-          await mkdir(stateDir(cwd), { recursive: true })
-          await writeFile(join(stateDir(cwd), 'diag.log'), line, { encoding: 'utf8', flag: 'a' })
-        } catch {
-          /* diagnostics must never fail the caller */
+      if (action === 'complete-goal') {
+        if (state.goal === '') return httpJson({ ok: false, error: '还没有主目标' }, 409)
+        const now = Date.now()
+        const archived = [
+          ...state.archive,
+          { kind: 'goal', title: state.goal, agent: '', goalTitle: state.goal, completedAt: now },
+          ...state.subgoals.map((entry) => ({
+            kind: 'subgoal',
+            title: entry.title,
+            agent: entry.agent,
+            goalTitle: state.goal,
+            completedAt: now,
+          })),
+        ].slice(-MAX_ARCHIVE)
+        const next = {
+          ...state,
+          goal: '',
+          subgoals: [],
+          pending: null,
+          revision: state.revision + 1,
+          updatedAt: now,
+          archive: archived,
         }
-        return httpJson({ ok: true })
+        await writeState(cwd, conversationId, next)
+        wakeRoot(ctx, sessionId, '用户把当前主目标标记为完成，请等待或询问新的主目标，不要再按旧目标推进。')
+        return httpJson({ ok: true, sessionId: conversationId, state: next })
       }
 
       return httpJson({ ok: false, error: `未知操作：${action}` }, 400)
@@ -309,21 +331,65 @@ export function apply(ctx) {
 
   ctx.effect(() => ctx.connection.fetch.register(route), 'goal-anchor: state route')
 
+  // A settled organizer speaks for completion: its run ended and delivered its
+  // report. Children below an organizer are not tracked, so only subgoals whose
+  // writer is this exact session move to the archive.
+  ctx.on('subagent/end', (info) => {
+    void (async () => {
+      const endedId = String(info?.id ?? '')
+      if (endedId === '') return
+      const agent = ctx.agents.get(endedId)
+      if (agent === undefined) return
+      let cwd
+      let conversationId
+      try {
+        cwd = ctx.workingDirectory.get(agent.session)
+        conversationId = String(conversationOf(ctx, agent).id)
+      } catch {
+        return
+      }
+      const state = await readState(cwd, conversationId)
+      const done = state.subgoals.filter((entry) => entry.sessionId === endedId)
+      if (done.length === 0) return
+      const now = Date.now()
+      const archive = [
+        ...state.archive,
+        ...done.map((entry) => ({
+          kind: 'subgoal',
+          title: entry.title,
+          agent: entry.agent,
+          goalTitle: state.goal,
+          completedAt: now,
+        })),
+      ].slice(-MAX_ARCHIVE)
+      const next = {
+        ...state,
+        subgoals: state.subgoals.filter((entry) => entry.sessionId !== endedId),
+        archive,
+        updatedAt: now,
+      }
+      await writeState(cwd, conversationId, next)
+    })().catch(() => {
+      /* archiving is best effort */
+    })
+  })
+
   ctx.effect(() => ctx.tools.register({
     name: 'goal_anchor_read',
-    description: 'Read the approved main goal, its second-level subgoals, and any pending goal-change request for the current working directory.',
+    description: 'Read this conversation’s approved main goal, its subgoals, the pending goal-change request, and the archive of finished items.',
     parameters: { type: 'object', properties: {}, additionalProperties: false },
     output: STATE_OUTPUT,
     execute: async (_args, exec) => {
       if (exec.agent === undefined) throw new Error('goal_anchor_read 需要调用方 agent')
       const cwd = await ctx.workingDirectory.ensure(exec.agent)
-      lastKnownCwd = cwd
-      const state = await readState(cwd)
+      const conversationId = String(conversationOf(ctx, exec.agent).id)
+      const state = await readState(cwd, conversationId)
       return {
         goal: state.goal,
         revision: state.revision,
         subgoals: state.subgoals,
         pending: state.pending,
+        archive: state.archive,
       }
     },
     presentCall: () => ({ card: 'generic', title: 'Read main goal', kind: 'read' }),
@@ -331,10 +397,9 @@ export function apply(ctx) {
 
   ctx.effect(() => ctx.tools.register({
     name: 'goal_anchor_write_subgoals',
-    description: 'Replace the second-level subgoal list shown in the floating panel. '
-      + 'Only the organizer writes here, at most 5 entries, each a single short sentence that states what the '
-      + 'subagent is doing and how it serves the main goal. Do not write a sub-subtask: entries below the '
-      + 'second level never appear in the panel.',
+    description: 'Replace this conversation’s subgoal list shown in the floating panel. At most 5 entries, each a single '
+      + 'short sentence that states what the subagent is doing and how it serves the main goal. Do not write a '
+      + 'sub-subtask: entries below the second level never appear in the panel.',
     parameters: {
       type: 'object',
       properties: {
@@ -358,7 +423,10 @@ export function apply(ctx) {
         throw new Error('subgoals 必须是合法 JSON 数组')
       }
       if (!Array.isArray(parsed)) throw new Error('subgoals 必须是 JSON 数组')
-      if (parsed.length > MAX_SUBGOALS) throw new Error(`二级子任务最多 ${String(MAX_SUBGOALS)} 条`)
+      if (parsed.length > MAX_SUBGOALS) throw new Error(`子任务最多 ${String(MAX_SUBGOALS)} 条`)
+      const cwd = await ctx.workingDirectory.ensure(exec.agent)
+      const conversationId = String(conversationOf(ctx, exec.agent).id)
+      const state = await readState(cwd, conversationId)
       const entries = parsed.map((entry, index) => {
         if (entry === null || typeof entry !== 'object') throw new Error(`第 ${String(index + 1)} 条不是对象`)
         const title = typeof entry.title === 'string' ? entry.title.trim() : ''
@@ -370,13 +438,10 @@ export function apply(ctx) {
         if (relation === '') throw new Error(`第 ${String(index + 1)} 条缺少 relation`)
         if (relation.length > MAX_RELATION_CHARS) throw new Error(`第 ${String(index + 1)} 条 relation 超过 ${String(MAX_RELATION_CHARS)} 字`)
         if (agent === '') throw new Error(`第 ${String(index + 1)} 条缺少 agent`)
-        return { title, relation, agent, sessionId: String(exec.agent.id) }
+        return { title, relation, agent, sessionId: String(exec.agent.id), conversationId }
       })
-      const cwd = await ctx.workingDirectory.ensure(exec.agent)
-      lastKnownCwd = cwd
-      const state = await readState(cwd)
       const next = { ...state, subgoals: entries, updatedAt: Date.now() }
-      await writeState(cwd, next)
+      await writeState(cwd, conversationId, next)
       return { subgoals: next.subgoals }
     },
     presentCall: () => ({ card: 'generic', title: 'Update subgoals', kind: 'other' }),
@@ -384,8 +449,8 @@ export function apply(ctx) {
 
   ctx.effect(() => ctx.tools.register({
     name: 'goal_anchor_propose_goal',
-    description: 'Request a change to the main goal. The change does not take effect until the user approves it in the '
-      + 'floating panel. Use this instead of editing the goal file: direct edits are refused.',
+    description: 'Request a change to this conversation’s main goal. The change does not take effect until the user '
+      + 'approves it in the floating panel. Use this instead of editing the goal file: direct edits are refused.',
     parameters: {
       type: 'object',
       properties: {
@@ -404,14 +469,14 @@ export function apply(ctx) {
       if (goal.length > MAX_GOAL_CHARS) throw new Error(`goal 超过 ${String(MAX_GOAL_CHARS)} 字`)
       if (reason === '') throw new Error('reason 不能为空')
       const cwd = await ctx.workingDirectory.ensure(exec.agent)
-      lastKnownCwd = cwd
-      const state = await readState(cwd)
+      const conversationId = String(conversationOf(ctx, exec.agent).id)
+      const state = await readState(cwd, conversationId)
       const next = {
         ...state,
         updatedAt: Date.now(),
         pending: { goal, reason, requestedAt: Date.now(), sessionId: String(exec.agent.id) },
       }
-      await writeState(cwd, next)
+      await writeState(cwd, conversationId, next)
       return { pending: next.pending }
     },
     presentCall: () => ({ card: 'generic', title: 'Propose main goal change', kind: 'other' }),
@@ -431,7 +496,7 @@ export function apply(ctx) {
         if (cwd !== undefined && isOwnedTarget(cwd, candidate)) {
           return {
             kind: 'deny',
-            reason: '主目标和二级子任务只能通过 goal_anchor_* 工具或用户在浮窗中的操作修改；直接写文件被拒绝。',
+            reason: '主目标和子任务只能通过 goal_anchor_* 工具或用户在浮窗中的操作修改；直接写文件被拒绝。',
           }
         }
       }
