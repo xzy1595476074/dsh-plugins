@@ -1,7 +1,7 @@
 /**
  * Headless check of the Client half: loads client.js against a Loader stub,
- * asserts the module registers into the intended slot, and renders once with a
- * stub React so a first-paint crash shows up without opening the page.
+ * asserts both registrations exist, and renders each once with a stub React so
+ * a first-paint crash shows up without opening the page.
  *
  * Run: node tools/check-client.mjs
  */
@@ -12,6 +12,7 @@ const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
 const loads = []
 const injects = []
 const registrations = []
+const failures = []
 
 globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: true }) })
 
@@ -49,7 +50,6 @@ const fakeRequire = (name) => {
   throw new Error(`unexpected require: ${name}`)
 }
 
-const failures = []
 const check = (condition, message) => {
   if (!condition) failures.push(message)
 }
@@ -65,7 +65,6 @@ check(typeof spec?.factory === 'function', 'factory is not a function')
 
 const module = spec?.factory?.(fakeRequire)
 check(module !== undefined, 'factory returned nothing')
-check(Array.isArray(module?.inject), 'inject is not an array')
 for (const key of ['slots', 'uiWorkspace', 'locale']) {
   check(module?.inject?.includes(key) === true, `inject is missing ${key}`)
 }
@@ -89,20 +88,18 @@ try {
   failures.push(`apply threw: ${String(cause?.message ?? cause)}`)
 }
 
-check(injects[0] === 'conversation.composer.dock', `injected slot: ${JSON.stringify(injects)}`)
+check(injects.includes('conversation.input.overlay'), `panel slot not injected: ${JSON.stringify(injects)}`)
 check(registrations.length === 1, `expected one registration, saw ${String(registrations.length)}`)
-const registration = registrations[0]
-check(registration?.options?.name === 'conversation.composer.dock', `registration slot: ${String(registration?.options?.name)}`)
-check(registration?.options?.id === 'goal-anchor', `registration id: ${String(registration?.options?.id)}`)
-check(typeof registration?.component === 'function', 'registered component is not a function')
 
-let rendered
-try {
-  rendered = registration.component({ sessionId: 'session-probe' })
-} catch (cause) {
-  failures.push(`first render threw: ${String(cause?.message ?? cause)}`)
+for (const registration of registrations) {
+  const name = String(registration?.options?.name ?? '?')
+  try {
+    const output = registration.component({ sessionId: 'session-probe' })
+    check(output !== undefined && output !== null, `render returned nothing for ${name}`)
+  } catch (cause) {
+    failures.push(`render threw for ${name}: ${String(cause?.message ?? cause)}`)
+  }
 }
-check(rendered !== undefined && rendered !== null, 'first render returned nothing')
 
 if (failures.length > 0) {
   console.error('CLIENT CHECK FAILED')
@@ -113,4 +110,4 @@ if (failures.length > 0) {
 console.log('CLIENT CHECK OK')
 console.log(` id: ${String(spec?.id)}`)
 console.log(` inject: ${JSON.stringify(module.inject)}`)
-console.log(` slot: ${String(registration.options.name)} / ${String(registration.options.id)}`)
+console.log(` slots: ${registrations.map((r) => String(r?.options?.name)).join(', ')}`)

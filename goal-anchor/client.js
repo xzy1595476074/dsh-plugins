@@ -27,6 +27,24 @@ window.__ModuleLoader__.load({
 
     let host = null
 
+    /**
+     * The floating panel sits in a slot that carries the session id; the
+     * finished bar sits under the composer, which may not. The panel publishes
+     * what it fetched so the bar renders the same conversation.
+     */
+    const shared = { sessionId: null, state: null, listeners: new Set() }
+
+    function publish(sessionId, body) {
+      shared.sessionId = sessionId ?? null
+      shared.state = body?.state ?? null
+      for (const listener of shared.listeners) listener()
+    }
+
+    function subscribe(listener) {
+      shared.listeners.add(listener)
+      return () => shared.listeners.delete(listener)
+    }
+
     function report(stage, cause) {
       try {
         const url = new URL(ROUTE, document.baseURI)
@@ -257,6 +275,29 @@ window.__ModuleLoader__.load({
         height: '14px',
         cursor: 'nwse-resize',
       },
+      popover: {
+        position: 'absolute',
+        left: '8px',
+        right: '8px',
+        bottom: '38px',
+        maxHeight: '240px',
+        display: 'flex',
+        flexDirection: 'column',
+        borderRadius: '8px',
+        border: '1px solid var(--dsw-alias-border-l2, rgba(0,0,0,0.3))',
+        background: 'var(--dsw-alias-bg-overlay, #ffffff)',
+        boxShadow: '0 8px 24px rgba(0,0,0,0.22)',
+        overflow: 'hidden',
+        zIndex: 2,
+      },
+      popoverHead: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: '8px',
+        padding: '5px 8px',
+        borderBottom: '1px solid var(--dsw-alias-border-l1, rgba(128,128,128,0.2))',
+      },
+      popoverBody: { overflowY: 'auto', padding: '4px 8px 6px' },
       grow: { flex: '1 1 auto' },
       muted: { color: 'var(--dsw-alias-label-secondary, #666666)' },
       bar: {
@@ -377,6 +418,7 @@ window.__ModuleLoader__.load({
           const body = await response.json()
           if (body !== null && typeof body === 'object' && body.ok === true) {
             setData(body)
+            publish(sessionId, body)
             setError('')
           } else if (body !== null && typeof body === 'object' && typeof body.error === 'string') {
             setError(body.error)
@@ -387,6 +429,8 @@ window.__ModuleLoader__.load({
       }, [sessionId])
 
       React.useEffect(() => {
+        report('bound', String(sessionId ?? 'none'))
+        setData(null)
         void load()
         const timer = setInterval(() => {
           if (!document.hidden) void load()
@@ -483,8 +527,12 @@ window.__ModuleLoader__.load({
         ...(box.h === null ? {} : { height: `${String(box.h)}px` }),
       }
 
+      // A collapsed pill hugs its own content: keeping the resized height would
+      // leave a tall empty card after the user shrinks it back.
+      const collapsedStyle = { ...panelStyle, height: 'auto', minHeight: 0 }
+
       const panel = collapsed
-        ? h('div', { key: 'panel', style: panelStyle, role: 'status', 'aria-label': localized('主目标', 'Main goal') },
+        ? h('div', { key: 'panel', style: collapsedStyle, role: 'status', 'aria-label': localized('主目标', 'Main goal') },
           h('div', {
             style: styles.pill,
             onPointerDown: startDrag,
@@ -549,6 +597,12 @@ window.__ModuleLoader__.load({
 
           h('div', { style: styles.footer },
             h('button', { type: 'button', style: styles.button, onClick: startEdit }, localized('编辑', 'Edit')),
+            h('button', {
+              type: 'button',
+              style: styles.button,
+              onClick: toggleArchive,
+              title: localized('查看已完成的目标和子任务', 'Show finished goals and subgoals'),
+            }, `${localized('已完成', 'Finished')} ${String(archive.length)}`),
             goal === '' ? null : h('button', {
               type: 'button',
               style: styles.button,
@@ -557,35 +611,31 @@ window.__ModuleLoader__.load({
             }, localized('完成目标', 'Finish goal')),
             h('span', { style: styles.grow }),
             h('span', { style: styles.muted },
-              `${String(subgoals.length)} / 5 · ${localized('修订', 'rev')} ${String(state?.revision ?? 0)}`)),
+              `${String(subgoals.length)} / 5 · ${localized('修订', 'rev')} ${String(state?.revision ?? 0)} · ${String(data?.sessionId ?? '').slice(-6)}`)),
+
+          archiveOpen
+            ? h('div', { style: styles.popover, role: 'dialog', 'aria-label': localized('已完成', 'Finished') },
+              h('div', { style: styles.popoverHead },
+                h('span', { style: { fontWeight: 600 } }, localized('已完成', 'Finished')),
+                h('span', { style: styles.grow }),
+                h('button', { type: 'button', style: styles.button, onClick: toggleArchive }, '×')),
+              h('div', { style: styles.popoverBody },
+                archive.length === 0
+                  ? h('div', { style: styles.empty }, localized('还没有完成的目标或子任务', 'Nothing finished yet'))
+                  : archive.map((entry, index) => h('div', {
+                    key: `${String(index)}:${entry.completedAt}`,
+                    style: entry.kind === 'goal' ? styles.archiveGoal : styles.archiveSub,
+                    title: entry.completedAt === 0 ? undefined : new Date(entry.completedAt).toLocaleString(),
+                  }, entry.kind === 'goal'
+                    ? `「${entry.title}」`
+                    : `${entry.title}${entry.agent === '' ? '' : ` — ${entry.agent}`}`))))
+            : null,
           h('div', { style: styles.resize, title: localized('拖动调整大小', 'Drag to resize'), onPointerDown: startResize }))
 
-      const archiveBar = h('div', { key: 'bar', style: styles.bar, role: 'region', 'aria-label': localized('已完成', 'Finished') },
-        h('div', { style: styles.barHead, onClick: toggleArchive, title: localized('点击展开或收起', 'Click to expand or collapse') },
-          h('span', { style: { color: 'var(--dsw-alias-label-secondary, #666666)', fontSize: '11px' } }, archiveOpen ? '▾' : '▸'),
-          h('span', { style: { fontWeight: 600 } }, localized('已完成', 'Finished')),
-          h('span', { style: styles.muted }, String(archive.length)),
-          h('span', { style: styles.grow })),
-        archiveOpen
-          ? h('div', { style: styles.barList },
-            archive.length === 0
-              ? h('div', { style: styles.empty }, localized('还没有完成的目标或子任务', 'Nothing finished yet'))
-              : archive.map((entry, index) => h('div', {
-                key: `${String(index)}:${entry.completedAt}`,
-                style: entry.kind === 'goal' ? styles.archiveGoal : styles.archiveSub,
-                title: entry.completedAt === 0 ? undefined : new Date(entry.completedAt).toLocaleString(),
-              }, entry.kind === 'goal'
-                ? `「${entry.title}」`
-                : `${entry.title}${entry.agent === '' ? '' : ` — ${entry.agent}`}`)))
-          : null)
-
-      const surfaces = [panel, archiveBar]
       if (createPortal !== null && typeof document !== 'undefined' && document.body !== undefined) {
-        return h(React.Fragment, null,
-          createPortal(panel, document.body),
-          archiveBar)
+        return createPortal(panel, document.body)
       }
-      return h(React.Fragment, null, ...surfaces)
+      return panel
     }
 
     function Entry(props) {
@@ -597,9 +647,9 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         try {
           host = ctx
-          ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
-            name: 'conversation.composer.dock',
-            id: 'goal-anchor',
+          ctx.slots.inject('conversation.input.overlay', () => ctx.slots.register({
+            name: 'conversation.input.overlay',
+            id: 'goal-anchor-panel',
             order: 20,
             label: () => localized('主目标', 'Main goal'),
           }, Entry))

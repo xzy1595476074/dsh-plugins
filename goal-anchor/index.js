@@ -212,8 +212,28 @@ function contextOf(ctx, sessionId) {
   }
 }
 
-/** Wake the conversation root so the total organizer re-reads a changed goal. */
-function wakeRoot(ctx, sessionId, text) {
+/** Append the session id a panel request came from, once per change. */
+async function recordSeen(ctx, sessionId) {
+  try {
+    const cwd = ctx.workingDirectory.defaultDirectory
+    const file = join(cwd, STATE_DIR, 'seen.log')
+    await mkdir(join(cwd, STATE_DIR), { recursive: true })
+    let previous = ''
+    try {
+      const text = await readFile(file, 'utf8')
+      const lines = text.trim().split('\n')
+      previous = lines[lines.length - 1] ?? ''
+    } catch {
+      previous = ''
+    }
+    if (previous.endsWith(` ${sessionId}`) || previous.endsWith(` ${sessionId}\r`)) return
+    await writeFile(file, `${new Date().toISOString()} ${sessionId}\n`, { encoding: 'utf8', flag: 'a' })
+  } catch {
+    /* best effort */
+  }
+}
+
+/** Wake the conversation root so the total organizer re-reads a changed goal. */function wakeRoot(ctx, sessionId, text) {
   const agent = typeof sessionId === 'string' ? ctx.agents.get(sessionId) : undefined
   if (agent === undefined) return
   const root = conversationOf(ctx, agent)
@@ -234,6 +254,7 @@ export function apply(ctx) {
 
       if (request.method === 'GET') {
         const sessionId = url.searchParams.get('sessionId') ?? ''
+        void recordSeen(ctx, sessionId)
         const context = contextOf(ctx, sessionId)
         if (context === undefined) return httpJson({ ok: false, error: '这个对话没有活动的智能体' }, 404)
         const state = await readState(context.cwd, context.conversationId)
