@@ -462,6 +462,29 @@ export function apply(ctx) {
         return { title, relation, agent, sessionId: String(exec.agent.id), conversationId }
       })
       const next = { ...state, subgoals: entries, updatedAt: Date.now() }
+      const counts = new Map()
+      for (const entry of entries) counts.set(entry.agent, (counts.get(entry.agent) ?? 0) + 1)
+      const duplicates = [...counts.entries()].filter(([, count]) => count > 1).map(([name]) => name)
+      if (duplicates.length > 0) {
+        throw new Error(`同一个子智能体在活动区只能有一条，这几个重复了：${duplicates.join('、')}`)
+      }
+      // Rows dropped while their writer is already gone were finished but never
+      // archived; move them over instead of losing them.
+      const nextSessions = new Set(entries.map((entry) => entry.sessionId))
+      const stale = state.subgoals.filter((old) => !nextSessions.has(old.sessionId) && ctx.agents.get(old.sessionId) === undefined)
+      if (stale.length > 0) {
+        const now = Date.now()
+        next.archive = [
+          ...state.archive,
+          ...stale.map((old) => ({
+            kind: 'subgoal',
+            title: old.title,
+            agent: old.agent,
+            goalTitle: state.goal,
+            completedAt: now,
+          })),
+        ].slice(-MAX_ARCHIVE)
+      }
       await writeState(cwd, conversationId, next)
       return { subgoals: next.subgoals }
     },
