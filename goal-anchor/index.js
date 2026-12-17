@@ -17,7 +17,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 
 export const name = 'goal-anchor'
 export const inject = ['connection', 'agents', 'tools', 'workingDirectory', 'subagents']
@@ -164,6 +164,26 @@ function isSingleSentence(text) {
   if (trimmed === '') return false
   const body = trimmed.replace(/[。．.!！?？]+$/u, '')
   return !/[。．.!！?？\n]/u.test(body)
+}
+
+/**
+ * Whether a settled subagent run delivered a DONE receipt. A normal stop alone
+ * is not delivery: the final line must start with `DONE <absolute path>`.
+ */
+function deliveredDone(info) {
+  if (info === null || typeof info !== 'object' || info.stopReason !== 'completed') return false
+  const blocks = info.lastAssistantMessage
+  if (!Array.isArray(blocks)) return false
+  const text = blocks
+    .filter((block) => block !== null && typeof block === 'object' && block.type === 'text' && typeof block.text === 'string')
+    .map((block) => block.text)
+    .join('\n')
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== '')
+  const last = lines[lines.length - 1]
+  if (last === undefined) return false
+  const match = /^DONE\s+(\S.*)$/.exec(last)
+  if (match === null) return false
+  return isAbsolute(match[1].split(/\s+/)[0])
 }
 
 function httpJson(value, status = 200) {
@@ -352,13 +372,15 @@ export function apply(ctx) {
 
   ctx.effect(() => ctx.connection.fetch.register(route), 'goal-anchor: state route')
 
-  // A settled organizer speaks for completion: its run ended and delivered its
-  // report. Children below an organizer are not tracked, so only subgoals whose
+  // A settled organizer only counts as finished when it ended normally and its
+  // final line is a DONE receipt. BLOCKED, errors and aborts stay in the active
+  // list. Children below an organizer are not tracked, so only subgoals whose
   // writer is this exact session move to the archive.
   ctx.on('subagent/end', (info) => {
     void (async () => {
       const endedId = String(info?.id ?? '')
       if (endedId === '') return
+      if (!deliveredDone(info)) return
       const agent = ctx.agents.get(endedId)
       if (agent === undefined) return
       let cwd
@@ -468,23 +490,9 @@ export function apply(ctx) {
       if (duplicates.length > 0) {
         throw new Error(`同一个子智能体在活动区只能有一条，这几个重复了：${duplicates.join('、')}`)
       }
-      // Rows dropped while their writer is already gone were finished but never
-      // archived; move them over instead of losing them.
-      const nextSessions = new Set(entries.map((entry) => entry.sessionId))
-      const stale = state.subgoals.filter((old) => !nextSessions.has(old.sessionId) && ctx.agents.get(old.sessionId) === undefined)
-      if (stale.length > 0) {
-        const now = Date.now()
-        next.archive = [
-          ...state.archive,
-          ...stale.map((old) => ({
-            kind: 'subgoal',
-            title: old.title,
-            agent: old.agent,
-            goalTitle: state.goal,
-            completedAt: now,
-          })),
-        ].slice(-MAX_ARCHIVE)
-      }
+      // Replacing the list only removes rows from the active list. Removed rows
+      // are never archived here: archiving belongs solely to a successful DONE
+      // delivery in the subagent/end handler.
       await writeState(cwd, conversationId, next)
       return { subgoals: next.subgoals }
     },

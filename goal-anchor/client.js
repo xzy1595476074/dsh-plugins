@@ -24,6 +24,7 @@ window.__ModuleLoader__.load({
     const BOX_KEY = 'goal-anchor:box'
     const POLL_MS = 2000
     const DEFAULT_BOX = { x: null, y: 96, w: 340, h: null }
+    const COLLAPSED_MAX_WIDTH = 220
 
     let host = null
 
@@ -200,7 +201,7 @@ window.__ModuleLoader__.load({
         whiteSpace: 'pre-wrap',
         wordBreak: 'break-word',
       },
-      goalOneLine: { flex: '1 1 auto', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+      goalOneLine: { flex: '1 1 auto', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
       list: {
         margin: '2px 10px 6px 20px',
         paddingLeft: '6px',
@@ -378,8 +379,8 @@ window.__ModuleLoader__.load({
         if (current.mode === 'move') {
           setBox({
             ...current.base,
-            x: Math.max(0, Math.min(bounds.width - 80, event.clientX - current.offsetX)),
-            y: Math.max(0, Math.min(bounds.height - 40, event.clientY - current.offsetY)),
+            x: Math.max(0, Math.min(bounds.width - 80, current.base.x + (event.clientX - current.startX))),
+            y: Math.max(0, Math.min(bounds.height - 40, current.base.y + (event.clientY - current.startY))),
           })
           return
         }
@@ -418,6 +419,7 @@ window.__ModuleLoader__.load({
       const [draft, setDraft] = React.useState('')
       const [error, setError] = React.useState('')
       const [busy, setBusy] = React.useState(false)
+      const [confirmFinish, setConfirmFinish] = React.useState(false)
 
       const { startDrag, startResize } = useBoxControl(box, setBox)
 
@@ -485,6 +487,10 @@ window.__ModuleLoader__.load({
       const archive = Array.isArray(state?.archive) ? state.archive : []
       const pending = state?.pending ?? null
 
+      React.useEffect(() => {
+        if (goal === '' && confirmFinish) setConfirmFinish(false)
+      }, [goal, confirmFinish])
+
       const toggle = () => {
         setCollapsed((previous) => {
           writeFlag(COLLAPSED_KEY, !previous)
@@ -507,6 +513,11 @@ window.__ModuleLoader__.load({
       const saveEdit = async () => {
         const ok = await post({ action: 'set-goal', goal: draft })
         if (ok) setEditing(false)
+      }
+
+      const confirmComplete = async () => {
+        const ok = await post({ action: 'complete-goal' })
+        if (ok) setConfirmFinish(false)
       }
 
       const jump = (target) => {
@@ -537,9 +548,19 @@ window.__ModuleLoader__.load({
         ...(box.h === null ? {} : { height: `${String(box.h)}px` }),
       }
 
-      // A collapsed pill hugs its own content: keeping the resized height would
-      // leave a tall empty card after the user shrinks it back.
-      const collapsedStyle = { ...panelStyle, height: 'auto', minHeight: 0 }
+      // A collapsed pill hugs its own content and ignores the expanded box's
+      // width, so a wide editor layout does not leave a long empty bar. It stays
+      // anchored to the panel's right edge while dragging moves the panel itself.
+      const bounds = viewport()
+      const collapsedStyle = {
+        ...panelStyle,
+        left: 'auto',
+        right: `${String(Math.max(0, bounds.width - (box.x + box.w)))}px`,
+        width: 'auto',
+        maxWidth: `${String(COLLAPSED_MAX_WIDTH)}px`,
+        height: 'auto',
+        minHeight: 0,
+      }
 
       const panel = collapsed
         ? h('div', { key: 'panel', style: collapsedStyle, role: 'status', 'aria-label': localized('主目标', 'Main goal') },
@@ -605,23 +626,39 @@ window.__ModuleLoader__.load({
                 h('span', { style: styles.rowText }, entry.title),
                 h('span', { style: styles.chip }, entry.agent))))),
 
-          h('div', { style: styles.footer },
-            h('button', { type: 'button', style: styles.button, onClick: startEdit }, localized('编辑', 'Edit')),
-            h('button', {
-              type: 'button',
-              style: styles.button,
-              onClick: toggleArchive,
-              title: localized('查看已完成的目标和子任务', 'Show finished goals and subgoals'),
-            }, `${localized('已完成', 'Finished')} ${String(archive.length)}`),
-            goal === '' ? null : h('button', {
-              type: 'button',
-              style: styles.button,
-              disabled: busy,
-              onClick: () => { void post({ action: 'complete-goal' }) },
-            }, localized('完成目标', 'Finish goal')),
-            h('span', { style: styles.grow }),
-            h('span', { style: styles.muted },
-              `${String(subgoals.length)} / 5 · ${localized('修订', 'rev')} ${String(state?.revision ?? 0)} · ${String(data?.sessionId ?? '').slice(-6)}`)),
+          confirmFinish && goal !== ''
+            ? h('div', { style: styles.footer },
+              h('span', { style: styles.grow }, localized('把当前主目标标记为完成？', 'Mark the current main goal as finished?')),
+              h('button', {
+                key: 'confirm-finish',
+                type: 'button',
+                style: styles.primary,
+                disabled: busy,
+                onClick: () => { void confirmComplete() },
+              }, localized('确认完成', 'Confirm')),
+              h('button', {
+                key: 'cancel-finish',
+                type: 'button',
+                style: styles.button,
+                onClick: () => setConfirmFinish(false),
+              }, localized('取消', 'Cancel')))
+            : h('div', { style: styles.footer },
+              h('button', { type: 'button', style: styles.button, onClick: startEdit }, localized('编辑', 'Edit')),
+              h('button', {
+                type: 'button',
+                style: styles.button,
+                onClick: toggleArchive,
+                title: localized('查看已完成的目标和子任务', 'Show finished goals and subgoals'),
+              }, `${localized('已完成', 'Finished')} ${String(archive.length)}`),
+              goal === '' ? null : h('button', {
+                type: 'button',
+                style: styles.button,
+                disabled: busy,
+                onClick: () => setConfirmFinish(true),
+              }, localized('完成目标', 'Finish goal')),
+              h('span', { style: styles.grow }),
+              h('span', { style: styles.muted },
+                `${String(subgoals.length)} / 5 · ${localized('修订', 'rev')} ${String(state?.revision ?? 0)} · ${String(data?.sessionId ?? '').slice(-6)}`)),
 
           archiveOpen
             ? h('div', { style: styles.popover, role: 'dialog', 'aria-label': localized('已完成', 'Finished') },
