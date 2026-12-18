@@ -350,9 +350,11 @@ window.__ModuleLoader__.load({
 
     function useBoxControl(box, setBox) {
       const drag = React.useRef(null)
+      const dragged = React.useRef(false)
       const startDrag = (event) => {
         if (event.button !== 0) return
         const rect = event.currentTarget.getBoundingClientRect()
+        dragged.current = false
         drag.current = {
           mode: 'move',
           offsetX: event.clientX - rect.left,
@@ -375,6 +377,10 @@ window.__ModuleLoader__.load({
       const move = (event) => {
         const current = drag.current
         if (current === null) return
+        if (!dragged.current
+          && (Math.abs(event.clientX - current.startX) > 3 || Math.abs(event.clientY - current.startY) > 3)) {
+          dragged.current = true
+        }
         const bounds = viewport()
         if (current.mode === 'move') {
           setBox({
@@ -406,7 +412,7 @@ window.__ModuleLoader__.load({
           window.removeEventListener('pointerup', end)
         }
       })
-      return { startDrag, startResize }
+      return { startDrag, startResize, wasDragged: () => dragged.current }
     }
 
     function GoalAnchor(props) {
@@ -421,7 +427,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState(false)
       const [confirmFinish, setConfirmFinish] = React.useState(false)
 
-      const { startDrag, startResize } = useBoxControl(box, setBox)
+      const { startDrag, startResize, wasDragged } = useBoxControl(box, setBox)
 
       const load = React.useCallback(async () => {
         if (typeof sessionId !== 'string' || sessionId === '') return
@@ -567,7 +573,10 @@ window.__ModuleLoader__.load({
           h('div', {
             style: styles.pill,
             onPointerDown: startDrag,
-            onClick: toggle,
+            onClick: () => {
+              if (wasDragged()) return
+              toggle()
+            },
             title: goal === '' ? localized('点击展开，拖动可移动', 'Click to expand, drag to move') : goal,
           },
           h('span', { style: { color: 'var(--dsw-alias-brand-primary, #247bbf)' } }, '◎'),

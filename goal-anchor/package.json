@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-goal-anchor",
-  "version": "1.1.3",
+  "version": "1.1.4",
   "private": true,
   "type": "module",
   "description": "Keeps the current main goal and its second-level subgoals in view as a floating panel.",
