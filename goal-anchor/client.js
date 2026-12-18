@@ -584,14 +584,21 @@ window.__ModuleLoader__.load({
           subgoals.length === 0 ? null : h('span', { style: styles.muted }, String(subgoals.length)),
           h('span', { style: styles.muted }, '▸')))
         : h('div', { key: 'panel', style: panelStyle, role: 'region', 'aria-label': localized('主目标', 'Main goal') },
-          h('div', { style: styles.header, onPointerDown: startDrag },
+          h('div', {
+            style: styles.header,
+            onPointerDown: startDrag,
+            onClick: () => {
+              if (wasDragged()) return
+              toggle()
+            },
+          },
             h('span', { style: styles.title }, localized('主目标', 'Main goal')),
             h('span', { style: styles.grow }),
             h('button', {
               type: 'button',
               style: styles.button,
               onPointerDown: (event) => { event.stopPropagation() },
-              onClick: toggle,
+              onClick: (event) => { event.stopPropagation(); toggle() },
               title: localized('折叠', 'Collapse'),
             }, '▾')),
 
